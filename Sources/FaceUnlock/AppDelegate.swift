@@ -8,10 +8,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let button = statusBarItem.button,
-            let icon = NSImage(systemSymbolName: "faceid", accessibilityDescription: "Face Unlock")
+        if let button: NSStatusBarButton = statusBarItem.button,
+            let icon: NSImage = NSImage(
+                systemSymbolName: "faceid", accessibilityDescription: "Face Unlock")
         {
             button.image = icon
         }
+        let quitMenuItem: NSMenuItem = NSMenuItem(
+            title: "Quit",
+            action: #selector(quitApplication),
+            keyEquivalent: "q"
+        )
+        quitMenuItem.target = self
+        let menu: NSMenu = NSMenu()
+        menu.addItem(quitMenuItem)
+        statusBarItem.menu = menu
+    }
+
+    @objc
+    func quitApplication() {
+        NSApplication.shared.terminate(nil)
     }
 }
