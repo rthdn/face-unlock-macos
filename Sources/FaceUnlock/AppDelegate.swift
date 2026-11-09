@@ -7,7 +7,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         withLength: NSStatusItem.squareLength
     )
 
+    let wakeMonitor: WakeMonitor = WakeMonitor()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,
             let icon: NSImage = NSImage(
                 systemSymbolName: "faceid", accessibilityDescription: "Face Unlock")
