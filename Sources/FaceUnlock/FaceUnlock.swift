@@ -1,9 +1,12 @@
-// The Swift Programming Language
-// https://docs.swift.org/swift-book
+import AppKit
 
 @main
 struct FaceUnlock {
     static func main() {
-        print("Hello, world!")
+        let application: NSApplication = NSApplication.shared
+        let delegate: AppDelegate = AppDelegate()
+        application.delegate = delegate
+        application.setActivationPolicy(.accessory)
+        application.run()
     }
 }
