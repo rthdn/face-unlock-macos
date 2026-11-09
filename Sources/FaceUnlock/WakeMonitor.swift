@@ -4,6 +4,7 @@ import AppKit
 class WakeMonitor {
 
     var observers: [NSObjectProtocol] = []
+    var onLockedWake: (() -> Void)?
 
     func start() {
         let wakeNotificationNames: [Notification.Name] = [
@@ -18,8 +19,13 @@ class WakeMonitor {
                 forName: notificationName,
                 object: nil,
                 queue: .main,
-                using: { notification in
+                using: { [weak self] notification in
                     print(notification.name.rawValue)
+                    if ScreenState.isLocked {
+                        MainActor.assumeIsolated {
+                            self?.onLockedWake?()
+                        }
+                    }
                 }
             )
             observers.append(observer)

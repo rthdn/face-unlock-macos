@@ -10,6 +10,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     let wakeMonitor: WakeMonitor = WakeMonitor()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        wakeMonitor.onLockedWake = {
+            print("woke while locked")
+        }
         wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,
             let icon: NSImage = NSImage(
