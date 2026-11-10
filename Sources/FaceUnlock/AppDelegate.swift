@@ -11,6 +11,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var isScanning: Bool = false
 
+    var scanTimeoutTask: Task<Void, Never>?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
@@ -18,6 +20,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if !self.isScanning {
                 self.isScanning = true
                 print("start scan")
+                self.scanTimeoutTask = Task { [weak self] in
+                    do {
+                        try await Task.sleep(for: .seconds(10))
+                    } catch { return }
+                    guard let self: AppDelegate else { return }
+                    self.isScanning = false
+                    self.scanTimeoutTask = nil
+                    print("scan timed out")
+                }
             }
         }
         wakeMonitor.onUnlock = { [weak self] in
@@ -25,6 +36,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             print("unlocked")
             if self.isScanning {
                 self.isScanning = false
+                self.scanTimeoutTask?.cancel()
+                self.scanTimeoutTask = nil
                 print("stop scan")
             }
         }
