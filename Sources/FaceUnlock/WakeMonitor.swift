@@ -34,7 +34,7 @@ class WakeMonitor {
 
         let distributedNotificationCenter: DistributedNotificationCenter =
             DistributedNotificationCenter.default()
-        let unlockObserver = distributedNotificationCenter.addObserver(
+        let unlockObserver: NSObjectProtocol = distributedNotificationCenter.addObserver(
             forName: Notification.Name("com.apple.screenIsUnlocked"),
             object: nil,
             queue: .main,
