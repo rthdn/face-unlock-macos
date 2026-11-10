@@ -5,6 +5,7 @@ class WakeMonitor {
 
     var observers: [NSObjectProtocol] = []
     var onLockedWake: (() -> Void)?
+    var onUnlock: (() -> Void)?
 
     func start() {
         let wakeNotificationNames: [Notification.Name] = [
@@ -30,5 +31,20 @@ class WakeMonitor {
             )
             observers.append(observer)
         }
+
+        let distributedNotificationCenter: DistributedNotificationCenter =
+            DistributedNotificationCenter.default()
+        let unlockObserver = distributedNotificationCenter.addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main,
+            using: { [weak self] notification in
+                print(notification.name.rawValue)
+                MainActor.assumeIsolated {
+                    self?.onUnlock?()
+                }
+            }
+        )
+        observers.append(unlockObserver)
     }
 }

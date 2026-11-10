@@ -13,6 +13,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         wakeMonitor.onLockedWake = {
             print("woke while locked")
         }
+        wakeMonitor.onUnlock = {
+            print("unlocked")
+        }
         wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,
             let icon: NSImage = NSImage(
