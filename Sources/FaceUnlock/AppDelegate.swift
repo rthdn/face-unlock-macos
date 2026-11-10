@@ -9,12 +9,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     let wakeMonitor: WakeMonitor = WakeMonitor()
 
+    var isScanning: Bool = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        wakeMonitor.onLockedWake = {
+        wakeMonitor.onLockedWake = { [weak self] in
+            guard let self: AppDelegate else { return }
             print("woke while locked")
+            if !self.isScanning {
+                self.isScanning = true
+                print("start scan")
+            }
         }
-        wakeMonitor.onUnlock = {
+        wakeMonitor.onUnlock = { [weak self] in
+            guard let self: AppDelegate else { return }
             print("unlocked")
+            if self.isScanning {
+                self.isScanning = false
+                print("stop scan")
+            }
         }
         wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,
