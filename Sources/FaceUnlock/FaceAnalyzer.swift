@@ -1,11 +1,35 @@
 import Vision
 
+/// วิเคราะห์เฟรมจากกล้องด้วย Vision: หาใบหน้า จุดรอบตา และจับการกะพริบ
+///
+/// ถูกเรียกจาก `CameraCapture` บน `frameQueue` เท่านั้น
+/// `var` ทุกตัวในคลาสนี้จึงต้องถูกแตะบน `frameQueue` อย่างเดียว (ตามกฎของ `CameraCapture`)
 final class FaceAnalyzer {
 
     var analyzedFrameCount: Int = 0
 
+    var areEyesClosed: Bool = false
+    
+    // เกณฑ์ได้จากการวัดจริง: ลืมตา EAR เฉลี่ย ~0.24–0.30, หลับตา ~0.11–0.13
+    // ใช้สองเกณฑ์ (hysteresis) กันค่าที่แกว่งรอบเส้นเดียวถูกนับเป็นกะพริบซ้ำ
+    // หรี่ตาแรงๆ (~0.15) จะถูกนับเป็นกะพริบ — ยอมรับได้ เพราะรูปถ่ายหรี่ตาไม่ได้เช่นกัน
+    let eyesClosedThreshold: Double = 0.17
+    let eyesOpenThreshold: Double = 0.22
+
     func analyze(sampleBuffer: CMSampleBuffer) {
         analyzedFrameCount += 1
+
+        guard let pixelBuffer: CVImageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+            return
+        }
+
+        let pixelBufferWidth: Int = CVPixelBufferGetWidth(pixelBuffer)
+        let pixelBufferHeight: Int = CVPixelBufferGetHeight(pixelBuffer)
+
+        let imageSize: CGSize = CGSize(
+            width: pixelBufferWidth,
+            height: pixelBufferHeight
+        )
 
         let faceLandmarksRequest: VNDetectFaceLandmarksRequest = VNDetectFaceLandmarksRequest()
 
@@ -21,19 +45,55 @@ final class FaceAnalyzer {
             if analyzedFrameCount % 15 == 0 {
                 print("faces:", faceObservations.count)
             }
+
             guard let faceObservation: VNFaceObservation = faceObservations.first,
                 let leftEyeRegion: VNFaceLandmarkRegion2D = faceObservation.landmarks?.leftEye,
                 let rightEyeRegion: VNFaceLandmarkRegion2D = faceObservation.landmarks?.rightEye
             else {
                 return
             }
+
+            // ใช้ pointsInImage แทน normalizedPoints: normalizedPoints อิงกรอบใบหน้าที่ไม่ใช่จัตุรัส อัตราส่วนสูง/กว้างจะเพี้ยน
+            let leftEyePoints: [CGPoint] = leftEyeRegion.pointsInImage(imageSize: imageSize)
+            let rightEyePoints: [CGPoint] = rightEyeRegion.pointsInImage(imageSize: imageSize)
+            let leftEyeAspectRatio: Double = eyeAspectRatio(eyePoints: leftEyePoints)
+            let rightEyeAspectRatio: Double = eyeAspectRatio(eyePoints: rightEyePoints)
+            let averageEyeAspectRatio: Double = (leftEyeAspectRatio + rightEyeAspectRatio) / 2
+
+            if averageEyeAspectRatio < eyesClosedThreshold {
+                areEyesClosed = true
+            } else if averageEyeAspectRatio > eyesOpenThreshold && areEyesClosed {
+                print("blink detected")
+                areEyesClosed = false
+            }
             if analyzedFrameCount % 15 == 0 {
-                print("left eye points:", leftEyeRegion.pointCount)
-                print("right eye points:", rightEyeRegion.pointCount)
+                print("left EAR:", leftEyeAspectRatio)
+                print("right EAR:", rightEyeAspectRatio)
             }
         } catch {
             print(error)
             return
         }
+    }
+
+    /// EAR แบบกล่องครอบ: (y สูงสุด − y ต่ำสุด) ÷ (x สูงสุด − x ต่ำสุด)
+    /// ไม่ใช้สูตร 6 จุดต้นฉบับ เพราะ Apple ไม่ได้ระบุลำดับจุดรอบตาของ Vision
+    func eyeAspectRatio(eyePoints: [CGPoint]) -> Double {
+        let xValues: [CGFloat] = eyePoints.map { point in point.x }
+        let yValues: [CGFloat] = eyePoints.map { point in point.y }
+        guard
+            let minXValue: CGFloat = xValues.min(),
+            let maxXValue: CGFloat = xValues.max(),
+            let minYValue: CGFloat = yValues.min(),
+            let maxYValue: CGFloat = yValues.max()
+        else {
+            return 0
+        }
+        let width: CGFloat = maxXValue - minXValue
+        let height: CGFloat = maxYValue - minYValue
+        if width == 0 {
+            return 0
+        }
+        return Double(height / width)
     }
 }
