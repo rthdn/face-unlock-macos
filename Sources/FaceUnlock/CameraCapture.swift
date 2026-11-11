@@ -14,6 +14,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     var hasReceivedFirstFrame: Bool = false
 
+    let faceAnalyzer: FaceAnalyzer = FaceAnalyzer()
+
     func configure() {
         guard let cameraDevice: AVCaptureDevice = AVCaptureDevice.default(for: .video) else {
             print("no camera found")
@@ -57,5 +59,6 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             hasReceivedFirstFrame = true
             print("received first frame")
         }
+        faceAnalyzer.analyze(sampleBuffer: sampleBuffer)
     }
 }
