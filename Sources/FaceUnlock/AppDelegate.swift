@@ -13,6 +13,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var scanTimeoutTask: Task<Void, Never>?
 
+    let cameraCapture: CameraCapture = CameraCapture()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
@@ -20,6 +22,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if !self.isScanning {
                 self.isScanning = true
                 print("start scan")
+                self.cameraCapture.start()
                 self.scanTimeoutTask = Task { [weak self] in
                     do {
                         try await Task.sleep(for: .seconds(10))
@@ -27,6 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let self: AppDelegate else { return }
                     self.isScanning = false
                     self.scanTimeoutTask = nil
+                    self.cameraCapture.stop()
                     print("scan timed out")
                 }
             }
@@ -38,9 +42,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.isScanning = false
                 self.scanTimeoutTask?.cancel()
                 self.scanTimeoutTask = nil
+                self.cameraCapture.stop()
                 print("stop scan")
             }
         }
+        cameraCapture.configure()
         wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,
             let icon: NSImage = NSImage(
