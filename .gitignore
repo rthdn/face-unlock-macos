@@ -6,3 +6,17 @@ DerivedData/
 .swiftpm/configuration/registries.json
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
+*.mlmodel
+*.mlpackage
+*.mlmodelc
+*.pt
+*.pth
+*.onnx
+
+# Python virtual environment
+.venv/
+venv/
+
+# Face images and data
+test-faces/
+face-data/
