@@ -46,6 +46,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 print("stop scan")
             }
         }
+        cameraCapture.faceAnalyzer.onBlink = { [weak self] in
+            Task { @MainActor in
+                guard let self: AppDelegate else { return }
+                print("blink, scanning:", self.isScanning)
+            }
+        }
         cameraCapture.configure()
         wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,

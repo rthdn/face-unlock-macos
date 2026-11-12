@@ -16,6 +16,8 @@ final class FaceAnalyzer {
     let eyesClosedThreshold: Double = 0.17
     let eyesOpenThreshold: Double = 0.22
 
+    var onBlink: (@Sendable () -> Void)?
+
     func analyze(sampleBuffer: CMSampleBuffer) {
         analyzedFrameCount += 1
 
@@ -63,7 +65,7 @@ final class FaceAnalyzer {
             if averageEyeAspectRatio < eyesClosedThreshold {
                 areEyesClosed = true
             } else if averageEyeAspectRatio > eyesOpenThreshold && areEyesClosed {
-                print("blink detected")
+                onBlink?()
                 areEyesClosed = false
             }
             if analyzedFrameCount % 15 == 0 {
