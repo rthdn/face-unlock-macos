@@ -5,9 +5,6 @@ import Vision
 /// ถูกเรียกจาก `CameraCapture` บน `frameQueue` เท่านั้น
 /// `var` ทุกตัวในคลาสนี้จึงต้องถูกแตะบน `frameQueue` อย่างเดียว (ตามกฎของ `CameraCapture`)
 final class FaceAnalyzer {
-
-    var analyzedFrameCount: Int = 0
-
     var areEyesClosed: Bool = false
 
     // เกณฑ์ได้จากการวัดจริง: ลืมตา EAR เฉลี่ย ~0.24–0.30, หลับตา ~0.11–0.13
@@ -19,8 +16,6 @@ final class FaceAnalyzer {
     var onBlink: (@Sendable () -> Void)?
 
     func analyze(sampleBuffer: CMSampleBuffer) {
-        analyzedFrameCount += 1
-
         guard let pixelBuffer: CVImageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
@@ -44,9 +39,6 @@ final class FaceAnalyzer {
         do {
             try requestHandler.perform([faceLandmarksRequest])
             let faceObservations: [VNFaceObservation] = faceLandmarksRequest.results ?? []
-            if analyzedFrameCount % 15 == 0 {
-                print("faces:", faceObservations.count)
-            }
 
             guard let faceObservation: VNFaceObservation = faceObservations.first,
                 let leftEyeRegion: VNFaceLandmarkRegion2D = faceObservation.landmarks?.leftEye,
@@ -67,10 +59,6 @@ final class FaceAnalyzer {
             } else if averageEyeAspectRatio > eyesOpenThreshold && areEyesClosed {
                 onBlink?()
                 areEyesClosed = false
-            }
-            if analyzedFrameCount % 15 == 0 {
-                print("left EAR:", leftEyeAspectRatio)
-                print("right EAR:", rightEyeAspectRatio)
             }
         } catch {
             print(error)
@@ -103,6 +91,5 @@ final class FaceAnalyzer {
     /// เฟรมแรกที่ตาลืมจะถูกนับเป็นกะพริบทั้งที่ไม่ได้กะพริบ
     func reset() {
         areEyesClosed = false
-        analyzedFrameCount = 0
     }
 }
