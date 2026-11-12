@@ -9,7 +9,7 @@ final class FaceAnalyzer {
     var analyzedFrameCount: Int = 0
 
     var areEyesClosed: Bool = false
-    
+
     // เกณฑ์ได้จากการวัดจริง: ลืมตา EAR เฉลี่ย ~0.24–0.30, หลับตา ~0.11–0.13
     // ใช้สองเกณฑ์ (hysteresis) กันค่าที่แกว่งรอบเส้นเดียวถูกนับเป็นกะพริบซ้ำ
     // หรี่ตาแรงๆ (~0.15) จะถูกนับเป็นกะพริบ — ยอมรับได้ เพราะรูปถ่ายหรี่ตาไม่ได้เช่นกัน
@@ -97,5 +97,12 @@ final class FaceAnalyzer {
             return 0
         }
         return Double(height / width)
+    }
+
+    /// ล้างสถานะก่อนเริ่มสแกนรอบใหม่ ไม่งั้นถ้ารอบก่อนจบตอนตาปิด
+    /// เฟรมแรกที่ตาลืมจะถูกนับเป็นกะพริบทั้งที่ไม่ได้กะพริบ
+    func reset() {
+        areEyesClosed = false
+        analyzedFrameCount = 0
     }
 }

@@ -39,6 +39,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func start() {
         frameQueue.async {
             self.hasReceivedFirstFrame = false
+            self.faceAnalyzer.reset()
             // startRunning() จะรอจนกล้องพร้อม (~1 วินาที) จึงต้องรันนอก main thread
             self.captureSession.startRunning()
         }
