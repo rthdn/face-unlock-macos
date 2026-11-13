@@ -20,6 +20,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var enrollmentEmbeddings: [[Float]] = []
 
+    var enrolledFaceProfile: FaceProfile?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
@@ -27,6 +29,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if !self.isScanning {
                 self.isScanning = true
                 print("start scan")
+                do {
+                    let loadedFaceProfile: FaceProfile? = try FaceProfileStore.load()
+                    if loadedFaceProfile == nil {
+                        print("no face enrolled")
+                    }
+                    // embedding จากโมเดลคนละตัวเทียบกันไม่ได้ ต้อง enroll ใหม่
+                    if let loadedFaceProfile: FaceProfile = loadedFaceProfile,
+                        loadedFaceProfile.modelName != FaceEmbeddingModel.modelName
+                    {
+                        print("face profile is from another model, enroll again")
+                        self.enrolledFaceProfile = nil
+                    } else {
+                        self.enrolledFaceProfile = loadedFaceProfile
+                    }
+                } catch {
+                    print("profile load failed:", error)
+                    self.enrolledFaceProfile = nil
+                }
                 self.cameraCapture.start()
                 self.scanTimeoutTask = Task { [weak self] in
                     do {
@@ -36,6 +56,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     self.isScanning = false
                     self.scanTimeoutTask = nil
                     self.cameraCapture.stop()
+                    self.enrolledFaceProfile = nil
                     print("scan timed out")
                 }
             }
@@ -48,6 +69,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.scanTimeoutTask?.cancel()
                 self.scanTimeoutTask = nil
                 self.cameraCapture.stop()
+                self.enrolledFaceProfile = nil
                 print("stop scan")
             }
         }
@@ -60,6 +82,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cameraCapture.faceAnalyzer.onFaceEmbedding = { [weak self] faceEmbedding in
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
+                if self.isScanning {
+                    guard let enrolledFaceProfile: FaceProfile = self.enrolledFaceProfile else {
+                        return
+                    }
+                    let matchScore: Float = enrolledFaceProfile.highestSimilarity(to: faceEmbedding)
+                    print("match score:", matchScore)
+                    return
+                }
                 if !self.isEnrolling {
                     return
                 }

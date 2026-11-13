@@ -8,6 +8,17 @@ struct FaceProfile: Codable {
     let modelName: String
     let createdAt: Date
     let embeddings: [[Float]]
+
+    /// ความคล้ายสูงสุดระหว่าง embedding สดกับ embedding ที่ enroll ไว้ทุกตัว
+    /// ทุกตัวยาว 1 อยู่แล้ว ผลคูณจุด (dot product) จึงเท่ากับ cosine similarity
+    /// คืน -1 ถ้าโปรไฟล์ไม่มี embedding เลย
+    func highestSimilarity(to faceEmbedding: [Float]) -> Float {
+        let similarities: [Float] = embeddings.map { enrolledEmbedding in
+            zip(enrolledEmbedding, faceEmbedding)
+                .reduce(0) { partialSum, valuePair in partialSum + valuePair.0 * valuePair.1 }
+        }
+        return similarities.max() ?? -1
+    }
 }
 
 enum FaceProfileStore {
