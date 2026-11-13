@@ -1,4 +1,5 @@
 import AppKit
+import Vision
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -50,6 +51,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
                 print("blink, scanning:", self.isScanning)
+            }
+        }
+        Task {
+            do {
+                let faceEmbeddingModel: VNCoreMLModel = try await FaceEmbeddingModel.load()
+                print("model loaded:", faceEmbeddingModel)
+            } catch {
+                print("model load failed:", error)
             }
         }
         cameraCapture.configure()
