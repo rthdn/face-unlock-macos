@@ -5,7 +5,7 @@ from facenet_pytorch import MTCNN, InceptionResnetV1, fixed_image_standardizatio
 from PIL import Image
 
 # เปิดรูปเต็ม (ต้องเป็น JPEG/PNG)
-full_image: Image.Image = Image.open("test-faces/face.jpg").convert("RGB")
+full_image: Image.Image = Image.open("test-faces/me_1.jpg").convert("RGB")
 
 # หาหน้าและครอบเป็น 160x160 โดยยังไม่ปรับค่าพิกเซล (0–255)
 # ปิด post_process เพื่อให้ Core ML กับ PyTorch ได้พิกเซลชุดเดียวกัน แล้วต่างกันแค่ใครเป็นคนปรับค่า
