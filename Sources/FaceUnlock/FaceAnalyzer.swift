@@ -16,12 +16,11 @@ final class FaceAnalyzer {
 
     var onBlink: (@Sendable () -> Void)?
 
+    var onFaceEmbedding: (@Sendable ([Float]) -> Void)?
+
     var faceEmbeddingModel: VNCoreMLModel?
 
     var analyzedFrameCount: Int = 0
-
-    // ชั่วคราว (ทดสอบ): embedding แรกของการสแกน ใช้เทียบกับเฟรมต่อๆ ไป จนกว่าจะมี enrollment
-    var referenceEmbedding: [Float]?
 
     func analyze(sampleBuffer: CMSampleBuffer) {
         analyzedFrameCount += 1
@@ -101,17 +100,7 @@ final class FaceAnalyzer {
             let faceEmbedding: [Float] = (0..<embeddingMultiArray.count).map { valueIndex in
                 embeddingMultiArray[valueIndex].floatValue
             }
-
-            // ชั่วคราว (ทดสอบ): เก็บ embedding แรกเป็นตัวอ้างอิง แล้ว print ความคล้ายของครั้งต่อๆ ไป
-            // ทั้งคู่ยาว 1 อยู่แล้ว ผลคูณจุด (dot product) จึงเท่ากับ cosine similarity
-            guard let referenceEmbedding: [Float] = referenceEmbedding else {
-                referenceEmbedding = faceEmbedding
-                print("reference embedding saved, values:", faceEmbedding.count)
-                return
-            }
-            let cosineSimilarity: Float = zip(referenceEmbedding, faceEmbedding)
-                .reduce(0) { partialSum, valuePair in partialSum + valuePair.0 * valuePair.1 }
-            print("similarity to reference:", cosineSimilarity)
+            onFaceEmbedding?(faceEmbedding)
         } catch {
             print(error)
             return
@@ -144,6 +133,5 @@ final class FaceAnalyzer {
     func reset() {
         areEyesClosed = false
         analyzedFrameCount = 0
-        referenceEmbedding = nil
     }
 }

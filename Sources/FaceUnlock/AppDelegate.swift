@@ -53,6 +53,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 print("blink, scanning:", self.isScanning)
             }
         }
+        cameraCapture.faceAnalyzer.onFaceEmbedding = { [weak self] faceEmbedding in
+            Task { @MainActor in
+                guard let self: AppDelegate else { return }
+                print("embedding received, scanning:", self.isScanning)
+            }
+        }
         Task {
             do {
                 let faceEmbeddingModel: VNCoreMLModel = try await FaceEmbeddingModel.load()
