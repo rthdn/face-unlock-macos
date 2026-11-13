@@ -1,5 +1,5 @@
 import AVFoundation
-import Vision
+@preconcurrency import Vision
 
 /// เปิดกล้องในเครื่องและรับเฟรมวิดีโอบน `frameQueue`
 ///
