@@ -1,4 +1,5 @@
 import AVFoundation
+import Vision
 
 /// เปิดกล้องในเครื่องและรับเฟรมวิดีโอบน `frameQueue`
 ///
@@ -61,5 +62,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             print("received first frame")
         }
         faceAnalyzer.analyze(sampleBuffer: sampleBuffer)
+    }
+
+    func setFaceEmbeddingModel(_ faceEmbeddingModel: VNCoreMLModel) {
+        frameQueue.async {
+            self.faceAnalyzer.faceEmbeddingModel = faceEmbeddingModel
+        }
     }
 }

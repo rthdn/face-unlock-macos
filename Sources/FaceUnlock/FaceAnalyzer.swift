@@ -15,6 +15,8 @@ final class FaceAnalyzer {
 
     var onBlink: (@Sendable () -> Void)?
 
+    var faceEmbeddingModel: VNCoreMLModel?
+
     func analyze(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer: CVImageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return

@@ -1,5 +1,5 @@
 import AppKit
-import Vision
+@preconcurrency import Vision
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -57,6 +57,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 let faceEmbeddingModel: VNCoreMLModel = try await FaceEmbeddingModel.load()
                 print("model loaded:", faceEmbeddingModel)
+                self.cameraCapture.setFaceEmbeddingModel(faceEmbeddingModel)
             } catch {
                 print("model load failed:", error)
             }
