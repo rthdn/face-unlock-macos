@@ -1,3 +1,4 @@
+import CoreML
 import Vision
 
 /// วิเคราะห์เฟรมจากกล้องด้วย Vision: หาใบหน้า จุดรอบตา และจับการกะพริบ
@@ -17,7 +18,14 @@ final class FaceAnalyzer {
 
     var faceEmbeddingModel: VNCoreMLModel?
 
+    var analyzedFrameCount: Int = 0
+
+    // ชั่วคราว (ทดสอบ): embedding แรกของการสแกน ใช้เทียบกับเฟรมต่อๆ ไป จนกว่าจะมี enrollment
+    var referenceEmbedding: [Float]?
+
     func analyze(sampleBuffer: CMSampleBuffer) {
+        analyzedFrameCount += 1
+
         guard let pixelBuffer: CVImageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
@@ -62,6 +70,48 @@ final class FaceAnalyzer {
                 onBlink?()
                 areEyesClosed = false
             }
+
+            // โมเดล embedding หนักกว่าการหาจุดบนหน้ามาก จึงรันแค่ทุก 10 เฟรม (~3 ครั้ง/วินาที)
+            // ตรรกะกะพริบข้างบนยังทำงานทุกเฟรม
+            // ข้ามเฟรมที่ตาปิด (embedding ต่างจากตอนลืมตา) และเฟรมที่หน้าเกินขอบภาพ
+            // (Vision จะ error "region of interest is not within the normalized bounds" และหน้าที่ถูกตัดได้ embedding ที่ไม่ดี)
+            let wholeImageBounds: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            guard analyzedFrameCount % 10 == 0,
+                !areEyesClosed,
+                wholeImageBounds.contains(faceObservation.boundingBox),
+                let faceEmbeddingModel: VNCoreMLModel = faceEmbeddingModel
+            else {
+                return
+            }
+            let embeddingRequest: VNCoreMLRequest = VNCoreMLRequest(model: faceEmbeddingModel)
+            embeddingRequest.regionOfInterest = faceObservation.boundingBox
+            embeddingRequest.imageCropAndScaleOption = .scaleFill
+            try requestHandler.perform([embeddingRequest])
+
+            guard
+                let featureObservations: [VNCoreMLFeatureValueObservation] =
+                    embeddingRequest.results as? [VNCoreMLFeatureValueObservation],
+                let embeddingMultiArray: MLMultiArray =
+                    featureObservations.first?.featureValue.multiArrayValue
+            else {
+                return
+            }
+            // output ของโมเดลเป็น Float16 (แปลงด้วย target macOS26) ใช้ MLShapedArray<Float> ตรงๆ จะ crash
+            // อ่านทีละค่าผ่าน subscript แทน ซึ่งแปลงเป็น Float ให้ได้ทุกชนิดข้อมูล
+            let faceEmbedding: [Float] = (0..<embeddingMultiArray.count).map { valueIndex in
+                embeddingMultiArray[valueIndex].floatValue
+            }
+
+            // ชั่วคราว (ทดสอบ): เก็บ embedding แรกเป็นตัวอ้างอิง แล้ว print ความคล้ายของครั้งต่อๆ ไป
+            // ทั้งคู่ยาว 1 อยู่แล้ว ผลคูณจุด (dot product) จึงเท่ากับ cosine similarity
+            guard let referenceEmbedding: [Float] = referenceEmbedding else {
+                referenceEmbedding = faceEmbedding
+                print("reference embedding saved, values:", faceEmbedding.count)
+                return
+            }
+            let cosineSimilarity: Float = zip(referenceEmbedding, faceEmbedding)
+                .reduce(0) { partialSum, valuePair in partialSum + valuePair.0 * valuePair.1 }
+            print("similarity to reference:", cosineSimilarity)
         } catch {
             print(error)
             return
@@ -93,5 +143,7 @@ final class FaceAnalyzer {
     /// เฟรมแรกที่ตาลืมจะถูกนับเป็นกะพริบทั้งที่ไม่ได้กะพริบ
     func reset() {
         areEyesClosed = false
+        analyzedFrameCount = 0
+        referenceEmbedding = nil
     }
 }
