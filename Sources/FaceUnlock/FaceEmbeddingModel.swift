@@ -6,6 +6,8 @@ enum FaceEmbeddingModelError: Error {
 }
 
 enum FaceEmbeddingModel {
+    static let modelName: String = "FaceNet-vggface2"
+    
     static func load() async throws -> VNCoreMLModel {
         let applicationSupportURLs: [URL] = FileManager.default.urls(
             for: .applicationSupportDirectory,

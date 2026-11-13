@@ -16,6 +16,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     let cameraCapture: CameraCapture = CameraCapture()
 
+    var isEnrolling: Bool = false
+
+    var enrollmentEmbeddings: [[Float]] = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
@@ -56,7 +60,27 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cameraCapture.faceAnalyzer.onFaceEmbedding = { [weak self] faceEmbedding in
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
-                print("embedding received, scanning:", self.isScanning)
+                if !self.isEnrolling {
+                    return
+                }
+                self.enrollmentEmbeddings.append(faceEmbedding)
+                print("enrolled \(self.enrollmentEmbeddings.count)/20")
+                if self.enrollmentEmbeddings.count == 20 {
+                    self.cameraCapture.stop()
+                    self.isEnrolling = false
+                    let faceProfile: FaceProfile = FaceProfile(
+                        modelName: FaceEmbeddingModel.modelName,
+                        createdAt: Date(),
+                        embeddings: self.enrollmentEmbeddings
+                    )
+                    do {
+                        try FaceProfileStore.save(faceProfile)
+                        print("enrollment saved")
+                    } catch {
+                        print("enrollment save failed:", error)
+                    }
+                    self.enrollmentEmbeddings.removeAll()
+                }
             }
         }
         Task {
@@ -76,13 +100,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         {
             button.image = icon
         }
+        let menu: NSMenu = NSMenu()
+
+        let enrollMenuItem: NSMenuItem = NSMenuItem(
+            title: "Enroll Face",
+            action: #selector(startEnrollment),
+            keyEquivalent: ""
+        )
+        enrollMenuItem.target = self
+        menu.addItem(enrollMenuItem)
+
         let quitMenuItem: NSMenuItem = NSMenuItem(
             title: "Quit",
             action: #selector(quitApplication),
             keyEquivalent: "q"
         )
         quitMenuItem.target = self
-        let menu: NSMenu = NSMenu()
         menu.addItem(quitMenuItem)
         statusBarItem.menu = menu
     }
@@ -90,5 +123,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc
     func quitApplication() {
         NSApplication.shared.terminate(nil)
+    }
+
+    @objc
+    func startEnrollment() {
+        if isScanning || isEnrolling {
+            print("enrollment skipped: already scanning or enrolling")
+            return
+        }
+        isEnrolling = true
+        enrollmentEmbeddings.removeAll()
+        cameraCapture.start()
+        print("enrolling: look at the camera and slowly turn your head")
     }
 }
