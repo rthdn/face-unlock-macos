@@ -14,3 +14,9 @@ cp AppBundle/Info.plist build/FaceUnlock.app/Contents/Info.plist
 codesign --force --sign "${CODESIGN_IDENTITY:-Apple Development}" build/FaceUnlock.app
 
 codesign --verify --verbose build/FaceUnlock.app
+
+pkill -x FaceUnlock || true
+
+rm -rf /Applications/FaceUnlock.app
+
+cp -R build/FaceUnlock.app /Applications/FaceUnlock.app

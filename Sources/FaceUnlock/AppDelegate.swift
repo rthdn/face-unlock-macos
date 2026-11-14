@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 @preconcurrency import Vision
 
 @MainActor
@@ -37,6 +38,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var hasMatchedDuringScan: Bool = false
 
     var hasBlinkedWhileMatched: Bool = false
+
+    var startAtLoginMenuItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
@@ -168,6 +171,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         passwordMenuItem.target = self
         menu.addItem(passwordMenuItem)
 
+        let startAtLoginItem: NSMenuItem = NSMenuItem(
+            title: "Start at Login",
+            action: #selector(toggleStartAtLogin),
+            keyEquivalent: ""
+        )
+        startAtLoginItem.target = self
+        menu.addItem(startAtLoginItem)
+        startAtLoginMenuItem = startAtLoginItem
+
         let quitMenuItem: NSMenuItem = NSMenuItem(
             title: "Quit",
             action: #selector(quitApplication),
@@ -177,6 +189,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(quitMenuItem)
 
         statusBarItem.menu = menu
+        updateStartAtLoginMenuState()
     }
 
     @objc
@@ -258,5 +271,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             finishScan()
             ScreenUnlocker.unlockScreen()
         }
+    }
+
+    func updateStartAtLoginMenuState() {
+        startAtLoginMenuItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    }
+
+    @objc
+    func toggleStartAtLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            print("start at login failed:", error)
+        }
+        if SMAppService.mainApp.status == .requiresApproval {
+            print("approve FaceUnlock in System Settings → General → Login Items")
+        }
+        updateStartAtLoginMenuState()
     }
 }
