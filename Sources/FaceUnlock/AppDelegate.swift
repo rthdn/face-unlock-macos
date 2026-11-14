@@ -260,6 +260,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if hasMatchedDuringScan && hasBlinkedWhileMatched {
             finishScan()
             print("PASS")
+            ScreenUnlocker.unlockScreen()
         }
     }
 }
