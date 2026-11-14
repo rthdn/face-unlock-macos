@@ -41,7 +41,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
-            print("woke while locked")
             if !self.isScanning {
                 self.isScanning = true
                 self.resetScanDecision()
@@ -77,7 +76,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wakeMonitor.onUnlock = { [weak self] in
             guard let self: AppDelegate else { return }
-            print("unlocked")
             if self.isScanning {
                 self.finishScan()
                 print("stop scan")
@@ -100,7 +98,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                         return
                     }
                     let matchScore: Float = enrolledFaceProfile.highestSimilarity(to: faceEmbedding)
-                    print("match score:", matchScore)
                     if matchScore >= self.matchScoreThreshold {
                         self.consecutiveMatchCount += 1
                         self.isLatestEmbeddingMatched = true
@@ -140,7 +137,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             do {
                 let faceEmbeddingModel: VNCoreMLModel = try await FaceEmbeddingModel.load()
-                print("model loaded:", faceEmbeddingModel)
                 self.cameraCapture.setFaceEmbeddingModel(faceEmbeddingModel)
             } catch {
                 print("model load failed:", error)
@@ -165,7 +161,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(enrollMenuItem)
 
         let passwordMenuItem: NSMenuItem = NSMenuItem(
-            title: "Set Password…",
+            title: "Set Password",
             action: #selector(showSetPasswordDialog),
             keyEquivalent: ""
         )
@@ -258,8 +254,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func evaluateScanResult() {
         if hasMatchedDuringScan && hasBlinkedWhileMatched {
-            finishScan()
             print("PASS")
+            finishScan()
             ScreenUnlocker.unlockScreen()
         }
     }

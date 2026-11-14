@@ -13,8 +13,6 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     let frameQueue: DispatchQueue = DispatchQueue(label: "camera.frames")
 
-    var hasReceivedFirstFrame: Bool = false
-
     let faceAnalyzer: FaceAnalyzer = FaceAnalyzer()
 
     func configure() {
@@ -39,7 +37,6 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     func start() {
         frameQueue.async {
-            self.hasReceivedFirstFrame = false
             self.faceAnalyzer.reset()
             // startRunning() จะรอจนกล้องพร้อม (~1 วินาที) จึงต้องรันนอก main thread
             self.captureSession.startRunning()
@@ -57,10 +54,6 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
-        if !hasReceivedFirstFrame {
-            hasReceivedFirstFrame = true
-            print("received first frame")
-        }
         faceAnalyzer.analyze(sampleBuffer: sampleBuffer)
     }
 

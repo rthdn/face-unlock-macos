@@ -20,8 +20,7 @@ class WakeMonitor {
                 forName: notificationName,
                 object: nil,
                 queue: .main,
-                using: { [weak self] notification in
-                    print(notification.name.rawValue)
+                using: { [weak self] _ in
                     if ScreenState.isLocked {
                         MainActor.assumeIsolated {
                             self?.onLockedWake?()
@@ -38,8 +37,7 @@ class WakeMonitor {
             forName: Notification.Name("com.apple.screenIsUnlocked"),
             object: nil,
             queue: .main,
-            using: { [weak self] notification in
-                print(notification.name.rawValue)
+            using: { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.onUnlock?()
                 }
