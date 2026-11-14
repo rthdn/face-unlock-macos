@@ -31,6 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var consecutiveMatchCount: Int = 0
 
     // นับกะพริบเฉพาะตอนที่คะแนนล่าสุดผ่านเกณฑ์ (หน้าที่กะพริบต้องเป็นหน้าที่ตรง)
+    // การกะพริบคือด่านเดียวที่กันรูปถ่าย
     var isLatestEmbeddingMatched: Bool = false
 
     var hasMatchedDuringScan: Bool = false
@@ -85,7 +86,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cameraCapture.faceAnalyzer.onBlink = { [weak self] in
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
-                print("blink, scanning:", self.isScanning)
+                if self.isScanning && self.isLatestEmbeddingMatched {
+                    self.hasBlinkedWhileMatched = true
+                    self.evaluateScanResult()
+                }
             }
         }
         cameraCapture.faceAnalyzer.onFaceEmbedding = { [weak self] faceEmbedding in
@@ -97,6 +101,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     let matchScore: Float = enrolledFaceProfile.highestSimilarity(to: faceEmbedding)
                     print("match score:", matchScore)
+                    if matchScore >= self.matchScoreThreshold {
+                        self.consecutiveMatchCount += 1
+                        self.isLatestEmbeddingMatched = true
+                        if self.consecutiveMatchCount >= self.requiredConsecutiveMatches {
+                            self.hasMatchedDuringScan = true
+                        }
+                    } else {
+                        self.consecutiveMatchCount = 0
+                        self.isLatestEmbeddingMatched = false
+                    }
+                    self.evaluateScanResult()
                     return
                 }
                 if !self.isEnrolling {
@@ -191,5 +206,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cameraCapture.stop()
         enrolledFaceProfile = nil
         resetScanDecision()
+    }
+
+    func evaluateScanResult() {
+        if hasMatchedDuringScan && hasBlinkedWhileMatched {
+            finishScan()
+            print("PASS")
+        }
     }
 }
