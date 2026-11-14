@@ -22,12 +22,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var enrolledFaceProfile: FaceProfile?
 
+    // เกณฑ์ตั้งต้น: หน้าเจ้าของผ่านกล้อง Mac ได้ ~0.75–0.98, คนอื่นจากรูปมือถือได้ ≤ ~0.31
+    // ตั้งเอียงไปทางสูง เพราะยอมรับคนผิด = ปลดล็อกเครื่องให้คนอื่น ส่วนปฏิเสธเจ้าของ = แค่พิมพ์รหัสเอง
+    let matchScoreThreshold: Float = 0.7
+
+    let requiredConsecutiveMatches: Int = 2
+
+    var consecutiveMatchCount: Int = 0
+
+    // นับกะพริบเฉพาะตอนที่คะแนนล่าสุดผ่านเกณฑ์ (หน้าที่กะพริบต้องเป็นหน้าที่ตรง)
+    var isLatestEmbeddingMatched: Bool = false
+
+    var hasMatchedDuringScan: Bool = false
+
+    var hasBlinkedWhileMatched: Bool = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
             print("woke while locked")
             if !self.isScanning {
                 self.isScanning = true
+                self.resetScanDecision()
                 print("start scan")
                 do {
                     let loadedFaceProfile: FaceProfile? = try FaceProfileStore.load()
@@ -53,10 +69,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                         try await Task.sleep(for: .seconds(10))
                     } catch { return }
                     guard let self: AppDelegate else { return }
-                    self.isScanning = false
-                    self.scanTimeoutTask = nil
-                    self.cameraCapture.stop()
-                    self.enrolledFaceProfile = nil
+                    self.finishScan()
                     print("scan timed out")
                 }
             }
@@ -65,11 +78,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self: AppDelegate else { return }
             print("unlocked")
             if self.isScanning {
-                self.isScanning = false
-                self.scanTimeoutTask?.cancel()
-                self.scanTimeoutTask = nil
-                self.cameraCapture.stop()
-                self.enrolledFaceProfile = nil
+                self.finishScan()
                 print("stop scan")
             }
         }
@@ -165,5 +174,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         enrollmentEmbeddings.removeAll()
         cameraCapture.start()
         print("enrolling: look at the camera and slowly turn your head")
+    }
+
+    func resetScanDecision() {
+        consecutiveMatchCount = 0
+        isLatestEmbeddingMatched = false
+        hasMatchedDuringScan = false
+        hasBlinkedWhileMatched = false
+    }
+
+    /// จบการสแกนทุกกรณี (ปลดล็อก / หมดเวลา / ผ่าน): ปิดกล้อง ล้างโปรไฟล์และสถานะออกจากหน่วยความจำ
+    func finishScan() {
+        isScanning = false
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
+        cameraCapture.stop()
+        enrolledFaceProfile = nil
+        resetScanDecision()
     }
 }
