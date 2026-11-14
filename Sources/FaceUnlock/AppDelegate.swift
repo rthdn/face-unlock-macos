@@ -164,6 +164,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         enrollMenuItem.target = self
         menu.addItem(enrollMenuItem)
 
+        let passwordMenuItem: NSMenuItem = NSMenuItem(
+            title: "Set Password…",
+            action: #selector(showSetPasswordDialog),
+            keyEquivalent: ""
+        )
+        passwordMenuItem.target = self
+        menu.addItem(passwordMenuItem)
+
         let quitMenuItem: NSMenuItem = NSMenuItem(
             title: "Quit",
             action: #selector(quitApplication),
@@ -171,6 +179,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         )
         quitMenuItem.target = self
         menu.addItem(quitMenuItem)
+
         statusBarItem.menu = menu
     }
 
@@ -189,6 +198,45 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         enrollmentEmbeddings.removeAll()
         cameraCapture.start()
         print("enrolling: look at the camera and slowly turn your head")
+    }
+
+    @objc
+    func showSetPasswordDialog() {
+        NSApp.activate()
+        let passwordField: NSSecureTextField = NSSecureTextField(
+            frame: NSRect(
+                x: 0,
+                y: 0,
+                width: 240,
+                height: 24
+            )
+        )
+        let passwordAlert: NSAlert = NSAlert()
+        passwordAlert.messageText = "Set your Mac login password"
+        passwordAlert.informativeText =
+            "It is stored in your Keychain and typed on the lock screen after your face is recognized. "
+            + "Enter your exact login password: a wrong one is typed as a failed login attempt."
+        passwordAlert.accessoryView = passwordField
+        passwordAlert.addButton(withTitle: "Save")
+        passwordAlert.addButton(withTitle: "Cancel")
+        passwordAlert.window.initialFirstResponder = passwordField
+        let response: NSApplication.ModalResponse = passwordAlert.runModal()
+
+        // ปุ่มแรก คือ Save; อย่างอื่นคือยกเลิก ห้ามแตะรหัสเดิมใน Keychain
+        guard response == .alertFirstButtonReturn else {
+            return
+        }
+        guard !passwordField.stringValue.isEmpty else {
+            print("empty password, not saved")
+            return
+        }
+        // ห้าม print รหัส: error ของ Keychain มีแค่รหัส
+        do {
+            try PasswordStore.save(password: passwordField.stringValue)
+            print("password saved")
+        } catch {
+            print("password save failed:", error)
+        }
     }
 
     func resetScanDecision() {
