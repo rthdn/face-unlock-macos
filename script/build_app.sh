@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+
+swift build -c release
+
+rm -rf build/FaceUnlock.app
+
+mkdir -p build/FaceUnlock.app/Contents/MacOS
+
+cp .build/release/FaceUnlock build/FaceUnlock.app/Contents/MacOS/FaceUnlock
+
+cp AppBundle/Info.plist build/FaceUnlock.app/Contents/Info.plist
+
+codesign --force --sign "${CODESIGN_IDENTITY:-Apple Development}" build/FaceUnlock.app
+
+codesign --verify --verbose build/FaceUnlock.app
