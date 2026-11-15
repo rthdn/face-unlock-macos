@@ -23,21 +23,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var enrolledFaceProfile: FaceProfile?
 
-    // เกณฑ์ตั้งต้น: หน้าเจ้าของผ่านกล้อง Mac ได้ ~0.75–0.98, คนอื่นจากรูปมือถือได้ ≤ ~0.31
-    // ตั้งเอียงไปทางสูง เพราะยอมรับคนผิด = ปลดล็อกเครื่องให้คนอื่น ส่วนปฏิเสธเจ้าของ = แค่พิมพ์รหัสเอง
-    let matchScoreThreshold: Float = 0.7
-
-    let requiredConsecutiveMatches: Int = 2
-
-    var consecutiveMatchCount: Int = 0
-
-    // นับกะพริบเฉพาะตอนที่คะแนนล่าสุดผ่านเกณฑ์ (หน้าที่กะพริบต้องเป็นหน้าที่ตรง)
-    // การกะพริบคือด่านเดียวที่กันรูปถ่าย
-    var isLatestEmbeddingMatched: Bool = false
-
-    var hasMatchedDuringScan: Bool = false
-
-    var hasBlinkedWhileMatched: Bool = false
+    var scanDecision: ScanDecision = ScanDecision()
 
     var startAtLoginMenuItem: NSMenuItem?
 
@@ -87,8 +73,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cameraCapture.faceAnalyzer.onBlink = { [weak self] in
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
-                if self.isScanning && self.isLatestEmbeddingMatched {
-                    self.hasBlinkedWhileMatched = true
+                if self.isScanning {
+                    self.scanDecision.recordBlink()
                     self.evaluateScanResult()
                 }
             }
@@ -101,16 +87,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                         return
                     }
                     let matchScore: Float = enrolledFaceProfile.highestSimilarity(to: faceEmbedding)
-                    if matchScore >= self.matchScoreThreshold {
-                        self.consecutiveMatchCount += 1
-                        self.isLatestEmbeddingMatched = true
-                        if self.consecutiveMatchCount >= self.requiredConsecutiveMatches {
-                            self.hasMatchedDuringScan = true
-                        }
-                    } else {
-                        self.consecutiveMatchCount = 0
-                        self.isLatestEmbeddingMatched = false
-                    }
+                    self.scanDecision.recordMatchScore(matchScore)
                     self.evaluateScanResult()
                     return
                 }
@@ -249,10 +226,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func resetScanDecision() {
-        consecutiveMatchCount = 0
-        isLatestEmbeddingMatched = false
-        hasMatchedDuringScan = false
-        hasBlinkedWhileMatched = false
+        scanDecision = ScanDecision()
     }
 
     /// จบการสแกนทุกกรณี (ปลดล็อก / หมดเวลา / ผ่าน): ปิดกล้อง ล้างโปรไฟล์และสถานะออกจากหน่วยความจำ
@@ -266,7 +240,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func evaluateScanResult() {
-        if hasMatchedDuringScan && hasBlinkedWhileMatched {
+        if scanDecision.isPassed {
             print("PASS")
             finishScan()
             ScreenUnlocker.unlockScreen()
