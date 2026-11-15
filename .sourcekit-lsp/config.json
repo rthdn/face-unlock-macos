@@ -1,0 +1,7 @@
+{
+  "swiftPM": {
+    "swiftCompilerFlags": [
+      "-F", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
+    ]
+  }
+}
