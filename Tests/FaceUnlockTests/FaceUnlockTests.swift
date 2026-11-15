@@ -63,3 +63,52 @@ func eyeAspectRatioWithoutPoints() {
     let faceAnalyzer: FaceAnalyzer = FaceAnalyzer()
     #expect(faceAnalyzer.eyeAspectRatio(eyePoints: []) == 0)
 }
+
+@Test("two matches in a row plus a blink while matched passes")
+func scanDecisionPassesOnMatchesAndBlink() {
+    var scanDecision: ScanDecision = ScanDecision()
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordBlink()
+    #expect(scanDecision.isPassed)
+}
+
+@Test("a single match plus a blink does not pass")
+func scanDecisionNeedsConsecutiveMatches() {
+    var scanDecision: ScanDecision = ScanDecision()
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordBlink()
+    #expect(!scanDecision.isPassed)
+}
+
+@Test("a blink before the face matches does not count")
+func scanDecisionIgnoresBlinkBeforeMatch() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // กันการถือรูปเจ้าของให้หน้าตรง แล้วสลับเป็นหน้าคนอื่นมากะพริบ
+    scanDecision.recordMatchScore(0.3)
+    scanDecision.recordBlink()
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    #expect(!scanDecision.isPassed)
+}
+
+@Test("a failed score in between resets the consecutive matches")
+func scanDecisionResetsOnFailedScore() {
+    var scanDecision: ScanDecision = ScanDecision()
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.3)
+    scanDecision.recordMatchScore(0.9)
+    #expect(scanDecision.consecutiveMatchCount == 1)
+    scanDecision.recordBlink()
+    #expect(!scanDecision.isPassed)
+}
+
+@Test("a photo that never blinks never passes")
+func scanDecisionRejectsPhotoWithoutBlink() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // รูปบนมือถือได้คะแนน 0.88–0.94 ทุกเฟรม แต่กะพริบไม่ได้
+    for _ in 1...10 {
+        scanDecision.recordMatchScore(0.9)
+    }
+    #expect(!scanDecision.isPassed)
+}
