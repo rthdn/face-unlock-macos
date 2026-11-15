@@ -34,3 +34,32 @@ func highestSimilarityOfEmptyProfile() {
     )
     #expect(profile.highestSimilarity(to: [1, 0]) == -1)
 }
+
+@Test("eye aspect ratio is height divided by width of the eye points")
+func eyeAspectRatioDividesHeightByWidth() {
+    let faceAnalyzer: FaceAnalyzer = FaceAnalyzer()
+    // กว้าง 10 (x: 0 ถึง 10) สูง 3 (y: 0 ถึง 3) → 3 ÷ 10 = 0.3
+    let eyePoints: [CGPoint] = [
+        CGPoint(x: 0, y: 0),
+        CGPoint(x: 10, y: 0),
+        CGPoint(x: 5, y: 3),
+    ]
+    let eyeAspectRatio: Double = faceAnalyzer.eyeAspectRatio(eyePoints: eyePoints)
+    #expect(abs(eyeAspectRatio - 0.3) < 0.0001)
+}
+
+@Test("eye aspect ratio is 0 when the eye has no width")
+func eyeAspectRatioOfZeroWidthEye() {
+    let faceAnalyzer: FaceAnalyzer = FaceAnalyzer()
+    let eyePoints: [CGPoint] = [
+        CGPoint(x: 5, y: 0),
+        CGPoint(x: 5, y: 3),
+    ]
+    #expect(faceAnalyzer.eyeAspectRatio(eyePoints: eyePoints) == 0)
+}
+
+@Test("eye aspect ratio is 0 when there are no eye points")
+func eyeAspectRatioWithoutPoints() {
+    let faceAnalyzer: FaceAnalyzer = FaceAnalyzer()
+    #expect(faceAnalyzer.eyeAspectRatio(eyePoints: []) == 0)
+}
