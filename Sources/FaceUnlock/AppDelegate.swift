@@ -101,7 +101,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.enrollmentEmbeddings.append(faceEmbedding)
                 self.enrollmentProgress.collectedCount = self.enrollmentEmbeddings.count
-                print("enrolled \(self.enrollmentEmbeddings.count)/\(self.enrollmentProgress.requiredCount)")
+                print(
+                    "enrolled \(self.enrollmentEmbeddings.count)/\(self.enrollmentProgress.requiredCount)"
+                )
                 if self.enrollmentEmbeddings.count == self.enrollmentProgress.requiredCount {
                     self.cameraCapture.stop()
                     self.isEnrolling = false
@@ -192,15 +194,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 contentRect: NSRect(
                     x: 0,
                     y: 0,
-                    width: 360,
-                    height: 420
+                    width: 400,
+                    height: 520
                 ),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Enroll Face"
-            window.contentView = NSHostingView(rootView: EnrollmentView(progress: enrollmentProgress))
+            window.contentView = NSHostingView(
+                rootView: EnrollmentView(
+                    progress: enrollmentProgress,
+                    captureSession: cameraCapture.captureSession
+                )
+            )
             // หน้าต่างที่สร้างด้วยโค้ดจะถูกคืนหน่วยความจำเองเมื่อกดปิด (ค่าเริ่มต้น true)
             window.isReleasedWhenClosed = false
             window.center()
