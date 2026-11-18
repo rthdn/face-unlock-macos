@@ -97,6 +97,16 @@ struct CameraPreview: NSViewRepresentable {
         )
         // เต็มกรอบโดยไม่บีบภาพ ส่วนที่ล้นถูกตัดออก
         previewLayer.videoGravity = .resizeAspectFill
+
+        // สะท้อนภาพแบบกระจก เหมือน Photo Booth / FaceTime
+        // ต้องปิดโหมดอัตโนมัติก่อน ไม่งั้นตั้ง isVideoMirrored จะ crash
+        if let previewConnection: AVCaptureConnection = previewLayer.connection,
+            previewConnection.isVideoMirroringSupported
+        {
+            previewConnection.automaticallyAdjustsVideoMirroring = false
+            previewConnection.isVideoMirrored = true
+        }
+        
         // ตั้ง layer ก่อน wantsLayer: NSView จะใช้ layer นี้เป็นหลักและปรับขนาดตาม view เอง
         previewView.layer = previewLayer
         previewView.wantsLayer = true
