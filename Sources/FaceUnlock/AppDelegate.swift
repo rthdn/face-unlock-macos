@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import SwiftUI
 @preconcurrency import Vision
 
 @MainActor
@@ -26,6 +27,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var scanDecision: ScanDecision = ScanDecision()
 
     var startAtLoginMenuItem: NSMenuItem?
+
+    let enrollmentProgress: EnrollmentProgress = EnrollmentProgress()
+
+    var enrollmentWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
@@ -180,6 +185,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             print("enrollment skipped: already scanning or enrolling")
             return
         }
+        if enrollmentWindow == nil {
+            let window: NSWindow = NSWindow(
+                contentRect: NSRect(
+                    x: 0,
+                    y: 0,
+                    width: 360,
+                    height: 420
+                ),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Enroll Face"
+            window.contentView = NSHostingView(rootView: EnrollmentView(progress: enrollmentProgress))
+            // หน้าต่างที่สร้างด้วยโค้ดจะถูกคืนหน่วยความจำเองเมื่อกดปิด (ค่าเริ่มต้น true)
+            window.isReleasedWhenClosed = false
+            window.center()
+            enrollmentWindow = window
+        }
+        // แอปเป็น .accessory (ไม่มี Dock): ต้อง activate ก่อน ไม่งั้นหน้าต่างไปอยู่หลังแอปอื่น
+        NSApp.activate()
+        enrollmentWindow?.makeKeyAndOrderFront(nil)
         isEnrolling = true
         enrollmentEmbeddings.removeAll()
         cameraCapture.start()
