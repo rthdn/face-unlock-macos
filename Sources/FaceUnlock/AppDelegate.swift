@@ -4,7 +4,7 @@ import SwiftUI
 @preconcurrency import Vision
 
 @MainActor
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     let statusBarItem: NSStatusItem = NSStatusBar.system.statusItem(
         withLength: NSStatusItem.squareLength
@@ -114,7 +114,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     )
                     do {
                         try FaceProfileStore.save(faceProfile)
-                        self.enrollmentProgress.isFinished = true
+                        self.enrollmentProgress.stage = .finished
                         print("enrollment saved")
                     } catch {
                         print("enrollment save failed:", error)
@@ -205,23 +205,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             window.contentView = NSHostingView(
                 rootView: EnrollmentView(
                     progress: enrollmentProgress,
-                    captureSession: cameraCapture.captureSession
+                    captureSession: cameraCapture.captureSession,
+                    onStart: { [weak self] in self?.beginEnrollmentCapture() },
+                    onClose: { [weak self] in self?.enrollmentWindow?.close() }
                 )
             )
             // หน้าต่างที่สร้างด้วยโค้ดจะถูกคืนหน่วยความจำเองเมื่อกดปิด (ค่าเริ่มต้น true)
             window.isReleasedWhenClosed = false
+            // ให้ windowWillClose ถูกเรียกทุกครั้งที่หน้าต่างปิด (ปุ่มแดง / Cancel / Done)
+            // ถ้าลืมบรรทัดนี้ จะไม่มี error แต่ windowWillClose จะไม่ถูกเรียกเลย
+            window.delegate = self
             window.center()
             enrollmentWindow = window
         }
         // แอปเป็น .accessory (ไม่มี Dock): ต้อง activate ก่อน ไม่งั้นหน้าต่างไปอยู่หลังแอปอื่น
         NSApp.activate()
         enrollmentWindow?.makeKeyAndOrderFront(nil)
-        isEnrolling = true
-        enrollmentEmbeddings.removeAll()
+        // แค่เปิดหน้าแนะนำ: กล้องยังไม่เปิดจนกว่าจะกด Get Started (beginEnrollmentCapture)
         enrollmentProgress.collectedCount = 0
-        enrollmentProgress.isFinished = false
-        cameraCapture.start()
-        print("enrolling: look at the camera and slowly turn your head")
+        enrollmentProgress.stage = .intro
     }
 
     @objc
@@ -304,5 +306,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             print("approve FaceUnlock in System Settings → General → Login Items")
         }
         updateStartAtLoginMenuState()
+    }
+
+    /// ที่เดียวที่เลิก enroll กลางทาง: หน้าต่างปิดทางไหนก็มาที่นี่
+    /// ปิดก่อนเก็บครบ = ยกเลิก → ปิดกล้อง ทิ้ง embedding ห้าม save
+    /// ปิดหลังครบ (Done) หรือจากหน้าแนะนำ → isEnrolling เป็น false อยู่แล้ว ไม่ต้องทำอะไร
+    func windowWillClose(_ notification: Notification) {
+        if !isEnrolling {
+            return
+        }
+        cameraCapture.stop()
+        isEnrolling = false
+        enrollmentEmbeddings.removeAll()
+        print("enrollment cancelled")
+    }
+
+    /// ปุ่ม Get Started: เปิดกล้องและเริ่มเก็บ embedding
+    /// stage เป็น .finished ตอน save สำเร็จใน onFaceEmbedding เท่านั้น ไม่ใช่ที่นี่
+    func beginEnrollmentCapture() {
+        if isScanning || isEnrolling {
+            print("enrollment skipped: already scanning or enrolling")
+            return
+        }
+        isEnrolling = true
+        enrollmentEmbeddings.removeAll()
+        enrollmentProgress.collectedCount = 0
+        enrollmentProgress.stage = .scanning
+        cameraCapture.start()
+        print("enrolling: look at the camera and slowly turn your head")
     }
 }

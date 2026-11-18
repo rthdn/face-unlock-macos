@@ -1,6 +1,11 @@
 import AVFoundation
 import SwiftUI
 
+/// ขั้นของหน้าต่าง Enrollment: อยู่ได้ทีละค่าเดียว (แทน Bool หลายตัวที่อาจขัดกันเอง)
+enum EnrollmentStage {
+    case intro, scanning, finished
+}
+
 /// ความคืบหน้าของการ enroll ที่หน้าต่าง Enrollment อ่านไปแสดง
 ///
 /// `@Observable`: SwiftUI วาดใหม่เองเมื่อค่าเปลี่ยน
@@ -10,7 +15,7 @@ import SwiftUI
 final class EnrollmentProgress {
     var collectedCount: Int = 0
     let requiredCount: Int = 20
-    var isFinished: Bool = false
+    var stage: EnrollmentStage = .intro
 
     /// 0.0–1.0 สำหรับวงแหวนความคืบหน้า
     var progressFraction: Double {
@@ -22,6 +27,10 @@ struct EnrollmentView: View {
     let progress: EnrollmentProgress
 
     let captureSession: AVCaptureSession
+
+    let onStart: () -> Void
+
+    let onClose: () -> Void
 
     var body: some View {
         VStack(spacing: 24) {
@@ -39,15 +48,38 @@ struct EnrollmentView: View {
                 .monospacedDigit()
 
             Text(
-                progress.isFinished
+                progress.stage == .finished
                     ? "Face enrolled"
                     : "Look at the camera and slowly turn your head"
             )
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
+
+            // ดันปุ่มลงไปล่างสุดของหน้าต่างแบบ macOS
+            Spacer()
+
+            // ปุ่มเปลี่ยนตามขั้น: ปิดหน้าต่างทุกแบบผ่าน onClose (เก็บกวาดใน windowWillClose ที่เดียว)
+            HStack {
+                Spacer()
+                switch progress.stage {
+                case .intro:
+                    Button("Cancel", action: onClose)
+                        .keyboardShortcut(.cancelAction)
+                    Button("Get Started", action: onStart)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                case .scanning:
+                    Button("Cancel", action: onClose)
+                        .keyboardShortcut(.cancelAction)
+                case .finished:
+                    Button("Done", action: onClose)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
         }
         .padding()
-        .frame(width: 360, height: 420)
+        .frame(width: 400, height: 520)
     }
 }
 
