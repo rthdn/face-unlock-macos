@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import ServiceManagement
 import SwiftUI
 @preconcurrency import Vision
@@ -38,23 +39,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if !self.isScanning {
                 self.isScanning = true
                 self.resetScanDecision()
-                print("start scan")
+                Logger.scan.notice("start scan")
                 do {
                     let loadedFaceProfile: FaceProfile? = try FaceProfileStore.load()
                     if loadedFaceProfile == nil {
-                        print("no face enrolled")
+                        Logger.scan.error("no face enrolled")
                     }
                     // embedding จากโมเดลคนละตัวเทียบกันไม่ได้ ต้อง enroll ใหม่
                     if let loadedFaceProfile: FaceProfile = loadedFaceProfile,
                         loadedFaceProfile.modelName != FaceEmbeddingModel.modelName
                     {
-                        print("face profile is from another model, enroll again")
+                        Logger.scan.error("face profile is from another model, enroll again")
                         self.enrolledFaceProfile = nil
                     } else {
                         self.enrolledFaceProfile = loadedFaceProfile
                     }
                 } catch {
-                    print("profile load failed:", error)
+                    Logger.scan.error("profile load failed: \(error.localizedDescription, privacy: .public)")
                     self.enrolledFaceProfile = nil
                 }
                 self.cameraCapture.start()
@@ -64,7 +65,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     } catch { return }
                     guard let self: AppDelegate else { return }
                     self.finishScan()
-                    print("scan timed out")
+                    Logger.scan.notice("scan timed out")
                 }
             }
         }
@@ -72,7 +73,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let self: AppDelegate else { return }
             if self.isScanning {
                 self.finishScan()
-                print("stop scan")
+                Logger.scan.notice("stop scan")
             }
         }
         cameraCapture.faceAnalyzer.onBlink = { [weak self] in
@@ -101,7 +102,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
                 self.enrollmentEmbeddings.append(faceEmbedding)
                 self.enrollmentProgress.collectedCount = self.enrollmentEmbeddings.count
-                print(
+                Logger.enrollment.info(
                     "enrolled \(self.enrollmentEmbeddings.count)/\(self.enrollmentProgress.requiredCount)"
                 )
                 if self.enrollmentEmbeddings.count == self.enrollmentProgress.requiredCount {
@@ -115,9 +116,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     do {
                         try FaceProfileStore.save(faceProfile)
                         self.enrollmentProgress.stage = .finished
-                        print("enrollment saved")
+                        Logger.enrollment.notice("enrollment saved")
                     } catch {
-                        print("enrollment save failed:", error)
+                        Logger.enrollment.error("enrollment save failed: \(error.localizedDescription, privacy: .public)")
                     }
                     self.enrollmentEmbeddings.removeAll()
                 }
@@ -128,7 +129,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let faceEmbeddingModel: VNCoreMLModel = try await FaceEmbeddingModel.load()
                 self.cameraCapture.setFaceEmbeddingModel(faceEmbeddingModel)
             } catch {
-                print("model load failed:", error)
+                Logger.app.error(
+                    "model load failed: \(error.localizedDescription, privacy: .public)")
             }
         }
         cameraCapture.configure()
@@ -186,7 +188,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc
     func startEnrollment() {
         if isScanning || isEnrolling {
-            print("enrollment skipped: already scanning or enrolling")
+            Logger.enrollment.notice("enrollment skipped: already scanning or enrolling")
             return
         }
         if enrollmentWindow == nil {
@@ -253,15 +255,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         guard !passwordField.stringValue.isEmpty else {
-            print("empty password, not saved")
+            Logger.app.error("empty password, not saved")
             return
         }
         // ห้าม print รหัส: error ของ Keychain มีแค่รหัส
         do {
             try PasswordStore.save(password: passwordField.stringValue)
-            print("password saved")
+            Logger.app.notice("password saved")
         } catch {
-            print("password save failed:", error)
+            Logger.app.error("password save failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -281,7 +283,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func evaluateScanResult() {
         if scanDecision.isPassed {
-            print("PASS")
+            Logger.scan.notice("PASS")
             finishScan()
             ScreenUnlocker.unlockScreen()
         }
@@ -300,10 +302,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 try SMAppService.mainApp.register()
             }
         } catch {
-            print("start at login failed:", error)
+            Logger.app.error("start at login failed: \(error.localizedDescription, privacy: .public)")
         }
         if SMAppService.mainApp.status == .requiresApproval {
-            print("approve FaceUnlock in System Settings → General → Login Items")
+            Logger.app.notice("approve FaceUnlock in System Settings → General → Login Items")
         }
         updateStartAtLoginMenuState()
     }
@@ -318,14 +320,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         cameraCapture.stop()
         isEnrolling = false
         enrollmentEmbeddings.removeAll()
-        print("enrollment cancelled")
+        Logger.enrollment.notice("enrollment cancelled")
     }
 
     /// ปุ่ม Get Started: เปิดกล้องและเริ่มเก็บ embedding
     /// stage เป็น .finished ตอน save สำเร็จใน onFaceEmbedding เท่านั้น ไม่ใช่ที่นี่
     func beginEnrollmentCapture() {
         if isScanning || isEnrolling {
-            print("enrollment skipped: already scanning or enrolling")
+            Logger.enrollment.notice("enrollment skipped: already scanning or enrolling")
             return
         }
         isEnrolling = true
@@ -333,6 +335,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         enrollmentProgress.collectedCount = 0
         enrollmentProgress.stage = .scanning
         cameraCapture.start()
-        print("enrolling: look at the camera and slowly turn your head")
+        Logger.enrollment.notice("enrolling: look at the camera and slowly turn your head")
     }
 }

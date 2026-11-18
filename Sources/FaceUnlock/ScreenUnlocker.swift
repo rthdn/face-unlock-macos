@@ -1,14 +1,15 @@
 import ApplicationServices
+import OSLog
 
 enum ScreenUnlocker {
 
     static func unlockScreen() {
         guard ScreenState.isLocked else {
-            print("screen not locked, not typing")
+            Logger.unlock.error("screen not locked, not typing")
             return
         }
         guard AXIsProcessTrusted() else {
-            print("no Accessibility permission")
+            Logger.unlock.error("no Accessibility permission")
             return
         }
 
@@ -16,12 +17,12 @@ enum ScreenUnlocker {
 
         do {
             guard let loadedPassword: String = try PasswordStore.load() else {
-                print("no password set")
+                Logger.unlock.error("no password set")
                 return
             }
             password = loadedPassword
         } catch {
-            print("password load failed:", error)
+            Logger.unlock.error("password load failed: \(error.localizedDescription, privacy: .public)")
             return
         }
         typeText(password)

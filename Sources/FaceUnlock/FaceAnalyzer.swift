@@ -1,4 +1,5 @@
 import CoreML
+import OSLog
 import Vision
 
 /// วิเคราะห์เฟรมจากกล้องด้วย Vision: หาใบหน้า จุดรอบตา และจับการกะพริบ
@@ -102,7 +103,7 @@ final class FaceAnalyzer {
             }
             onFaceEmbedding?(faceEmbedding)
         } catch {
-            print(error)
+            Logger.camera.error("vision request failed: \(error.localizedDescription, privacy: .public)")
             return
         }
     }

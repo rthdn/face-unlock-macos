@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 @preconcurrency import Vision
 
 /// เปิดกล้องในเครื่องและรับเฟรมวิดีโอบน `frameQueue`
@@ -17,7 +18,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     func configure() {
         guard let cameraDevice: AVCaptureDevice = AVCaptureDevice.default(for: .video) else {
-            print("no camera found")
+            Logger.camera.error("no camera found")
             return
         }
         do {
@@ -31,7 +32,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 captureSession.addOutput(videoOutput)
             }
         } catch {
-            print(error)
+            Logger.camera.error("camera setup failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
