@@ -100,8 +100,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.enrollmentEmbeddings.append(faceEmbedding)
-                print("enrolled \(self.enrollmentEmbeddings.count)/20")
-                if self.enrollmentEmbeddings.count == 20 {
+                self.enrollmentProgress.collectedCount = self.enrollmentEmbeddings.count
+                print("enrolled \(self.enrollmentEmbeddings.count)/\(self.enrollmentProgress.requiredCount)")
+                if self.enrollmentEmbeddings.count == self.enrollmentProgress.requiredCount {
                     self.cameraCapture.stop()
                     self.isEnrolling = false
                     let faceProfile: FaceProfile = FaceProfile(
@@ -111,6 +112,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     )
                     do {
                         try FaceProfileStore.save(faceProfile)
+                        self.enrollmentProgress.isFinished = true
                         print("enrollment saved")
                     } catch {
                         print("enrollment save failed:", error)
@@ -209,6 +211,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         enrollmentWindow?.makeKeyAndOrderFront(nil)
         isEnrolling = true
         enrollmentEmbeddings.removeAll()
+        enrollmentProgress.collectedCount = 0
+        enrollmentProgress.isFinished = false
         cameraCapture.start()
         print("enrolling: look at the camera and slowly turn your head")
     }
