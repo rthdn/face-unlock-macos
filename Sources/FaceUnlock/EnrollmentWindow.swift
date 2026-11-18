@@ -32,53 +32,92 @@ struct EnrollmentView: View {
 
     let onClose: () -> Void
 
+    // ทั้ง 3 ปุ่มกว้างเท่ากัน: ปรับที่นี่ที่เดียว
+    let buttonWidth: CGFloat = 280
+
     var body: some View {
         VStack(spacing: 24) {
             ZStack {
-                CameraPreview(captureSession: captureSession)
-                    .frame(width: 200, height: 200)
-                    .clipShape(Circle())
+                if progress.stage == .intro {
+                    // ไม่ใช้ faceid: Apple สงวน symbol นั้นไว้ให้หมายถึง Face ID ของ Apple เท่านั้น
+                    Image(systemName: "person.fill.viewfinder")
+                        .font(.system(size: 100, weight: .ultraLight))
+                        .foregroundStyle(.secondary)
+                } else {
+                    CameraPreview(captureSession: captureSession)
+                        .frame(width: 200, height: 200)
+                        .clipShape(Circle())
+                }
 
                 TickProgressRing(progressFraction: progress.progressFraction)
             }
 
-            // อยู่ใต้วงแหวน ไม่ทับภาพหน้าในกล้อง
-            Text("\(progress.collectedCount)/\(progress.requiredCount)")
-                .font(.title)
-                .monospacedDigit()
+            if progress.stage != .intro {
+                Text("\(progress.collectedCount)/\(progress.requiredCount)")
+                    .font(.title)
+                    .monospacedDigit()
+            }
 
-            Text(
-                progress.stage == .finished
-                    ? "Face enrolled"
-                    : "Look at the camera and slowly turn your head"
-            )
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
+            switch progress.stage {
+            case .intro:
+                VStack(spacing: 8) {
+                    Text("Set Up Face Unlock")
+                        .font(.title2.bold())
+                    Text(
+                        "Position your face in the circle, then slowly turn your head so the camera sees it from several angles."
+                    )
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    // จำกัดความกว้าง ไม่ให้ข้อความยาวไปชิดขอบหน้าต่าง
+                    .frame(maxWidth: 320)
+                }
+            case .scanning:
+                Text("Slowly turn your head")
+                    .foregroundStyle(.secondary)
+            case .finished:
+                Text("Face enrolled")
+                    .font(.title2.bold())
+            }
 
             // ดันปุ่มลงไปล่างสุดของหน้าต่างแบบ macOS
             Spacer()
 
-            // ปุ่มเปลี่ยนตามขั้น: ปิดหน้าต่างทุกแบบผ่าน onClose (เก็บกวาดใน windowWillClose ที่เดียว)
-            HStack {
-                Spacer()
-                switch progress.stage {
-                case .intro:
-                    Button("Cancel", action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                    Button("Get Started", action: onStart)
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                case .scanning:
-                    Button("Cancel", action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                case .finished:
-                    Button("Done", action: onClose)
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
+            // ปุ่มเดียวกลางจอ เปลี่ยนตามขั้น ปิดหน้าต่างทุกแบบผ่าน onClose (เก็บกวาดใน windowWillClose ที่เดียว)
+            // หน้าแนะนำไม่มี Cancel: กล้องยังไม่เปิด ปิดด้วยปุ่มแดงได้
+            // ตอนสแกนเก็บ Cancel ไว้: กล้องเปิดอยู่ ต้องมีปุ่มหยุดที่เห็นชัด
+            switch progress.stage {
+            case .intro:
+                Button(action: onStart) {
+                    Text("Get Started")
+                        .frame(maxWidth: buttonWidth)
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.extraLarge)
+                // ปุ่มมาตรฐานของ macOS ไม่มี hover: ใช้เคอร์เซอร์รูปมือบอกว่ากดได้
+                .pointerStyle(.link)
+                .keyboardShortcut(.defaultAction)
+            case .scanning:
+                Button(action: onClose) {
+                    Text("Cancel")
+                        .frame(maxWidth: buttonWidth)
+                }
+                .controlSize(.extraLarge)
+                // ปุ่มมาตรฐานของ macOS ไม่มี hover: ใช้เคอร์เซอร์รูปมือบอกว่ากดได้
+                .pointerStyle(.link)
+                .keyboardShortcut(.cancelAction)
+            case .finished:
+                Button(action: onClose) {
+                    Text("Done")
+                        .frame(maxWidth: buttonWidth)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.extraLarge)
+                // ปุ่มมาตรฐานของ macOS ไม่มี hover: ใช้เคอร์เซอร์รูปมือบอกว่ากดได้
+                .pointerStyle(.link)
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding()
+        .padding(24)
         .frame(width: 400, height: 520)
     }
 }
@@ -106,7 +145,7 @@ struct CameraPreview: NSViewRepresentable {
             previewConnection.automaticallyAdjustsVideoMirroring = false
             previewConnection.isVideoMirrored = true
         }
-        
+
         // ตั้ง layer ก่อน wantsLayer: NSView จะใช้ layer นี้เป็นหลักและปรับขนาดตาม view เอง
         previewView.layer = previewLayer
         previewView.wantsLayer = true
