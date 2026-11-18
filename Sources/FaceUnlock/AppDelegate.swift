@@ -135,7 +135,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         wakeMonitor.start()
         if let button: NSStatusBarButton = statusBarItem.button,
             let icon: NSImage = NSImage(
-                systemSymbolName: "faceid", accessibilityDescription: "Face Unlock")
+                systemSymbolName: "person.fill.viewfinder", accessibilityDescription: "Face Unlock")
         {
             button.image = icon
         }
