@@ -1,12 +1,12 @@
 import AVFoundation
 import SwiftUI
 
-/// ขั้นของหน้าต่าง Enrollment: อยู่ได้ทีละค่าเดียว (แทน Bool หลายตัวที่อาจขัดกันเอง)
+/// ขั้นของการ enroll ในหน้า Face: อยู่ได้ทีละค่าเดียว (แทน Bool หลายตัวที่อาจขัดกันเอง)
 enum EnrollmentStage {
     case intro, scanning, finished
 }
 
-/// ความคืบหน้าของการ enroll ที่หน้าต่าง Enrollment อ่านไปแสดง
+/// ความคืบหน้าของการ enroll ที่หน้า Face (EnrollmentView) อ่านไปแสดง
 ///
 /// `@Observable`: SwiftUI วาดใหม่เองเมื่อค่าเปลี่ยน
 /// `@MainActor`: อัปเดตจาก `AppDelegate` บน main actor เท่านั้น (ที่เดียวกับที่ SwiftUI อ่าน)
@@ -68,7 +68,7 @@ struct EnrollmentView: View {
                     )
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    // จำกัดความกว้าง ไม่ให้ข้อความยาวไปชิดขอบหน้าต่าง
+                    // จำกัดความกว้าง ไม่ให้ข้อความยาวไปชิดขอบการ์ด
                     .frame(maxWidth: 320)
                 }
             case .scanning:
@@ -79,11 +79,11 @@ struct EnrollmentView: View {
                     .font(.title2.bold())
             }
 
-            // ดันปุ่มลงไปล่างสุดของหน้าต่างแบบ macOS
+            // เว้นระยะก่อนปุ่ม (ในการ์ดของ Form ความสูงไม่จำกัด จึงไม่ได้ดันปุ่มลงล่างสุด)
             Spacer()
 
-            // ปุ่มเดียวกลางจอ เปลี่ยนตามขั้น ปิดหน้าต่างทุกแบบผ่าน onClose (เก็บกวาดใน windowWillClose ที่เดียว)
-            // หน้าแนะนำไม่มี Cancel: กล้องยังไม่เปิด ปิดด้วยปุ่มแดงได้
+            // ปุ่มเดียวกลางการ์ด เปลี่ยนตามขั้น Cancel / Done ผ่าน onClose (→ AppDelegate.cancelEnrollment)
+            // หน้าแนะนำไม่มี Cancel: กล้องยังไม่เปิด ไม่มีอะไรต้องหยุด
             // ตอนสแกนเก็บ Cancel ไว้: กล้องเปิดอยู่ ต้องมีปุ่มหยุดที่เห็นชัด
             switch progress.stage {
             case .intro:
@@ -119,7 +119,7 @@ struct EnrollmentView: View {
             }
         }
         .padding(24)
-        // ไม่กำหนดขนาดตายตัวที่นี่: หน้าต่าง Enrollment ใส่ .frame(400×520) เอง ส่วนหน้า Face อยู่ใน ScrollView
+        // ไม่กำหนดขนาดตายตัวที่นี่: ขนาดมาจากการ์ดใน Form ของหน้า Face (SettingsView)
     }
 }
 

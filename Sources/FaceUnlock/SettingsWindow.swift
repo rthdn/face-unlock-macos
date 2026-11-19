@@ -124,7 +124,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
-    // ของจาก AppDelegate สำหรับหน้า Face (ใช้ EnrollmentView ตัวเดียวกับหน้าต่าง Enrollment)
+    // ของจาก AppDelegate สำหรับหน้า Face (EnrollmentView)
     let enrollmentProgress: EnrollmentProgress
     let captureSession: AVCaptureSession
     let onStartEnrollment: () -> Void

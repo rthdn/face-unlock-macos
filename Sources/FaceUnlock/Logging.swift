@@ -12,7 +12,7 @@ import OSLog
 extension Logger {
     private static let subsystem: String = "com.rthdn.FaceUnlock"
 
-    /// เปิดแอป, โหลดโมเดล, เมนู (Set Password, Start at Login)
+    /// เปิดแอป, โหลดโมเดล, หน้าต่าง Settings (password, start at login)
     static let app: Logger = Logger(subsystem: subsystem, category: "app")
 
     /// สแกนตอนปลุกเครื่อง: start / PASS / timed out / stop / โหลดโปรไฟล์

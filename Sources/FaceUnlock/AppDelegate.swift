@@ -26,11 +26,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     var scanDecision: ScanDecision = ScanDecision()
 
-    var startAtLoginMenuItem: NSMenuItem?
-
     let enrollmentProgress: EnrollmentProgress = EnrollmentProgress()
-
-    var enrollmentWindow: NSWindow?
 
     var settingsWindow: NSWindow?
 
@@ -147,31 +143,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let menu: NSMenu = NSMenu()
 
-        let enrollMenuItem: NSMenuItem = NSMenuItem(
-            title: "Enroll Face",
-            action: #selector(startEnrollment),
-            keyEquivalent: ""
-        )
-        enrollMenuItem.target = self
-        menu.addItem(enrollMenuItem)
-
-        let passwordMenuItem: NSMenuItem = NSMenuItem(
-            title: "Set Password",
-            action: #selector(showSetPasswordDialog),
-            keyEquivalent: ""
-        )
-        passwordMenuItem.target = self
-        menu.addItem(passwordMenuItem)
-
-        let startAtLoginItem: NSMenuItem = NSMenuItem(
-            title: "Start at Login",
-            action: #selector(toggleStartAtLogin),
-            keyEquivalent: ""
-        )
-        startAtLoginItem.target = self
-        menu.addItem(startAtLoginItem)
-        startAtLoginMenuItem = startAtLoginItem
-
         let settingsMenuItem: NSMenuItem = NSMenuItem(
             title: "Settings",
             action: #selector(showSettings),
@@ -189,97 +160,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(quitMenuItem)
 
         statusBarItem.menu = menu
-        updateStartAtLoginMenuState()
     }
 
     @objc
     func quitApplication() {
         NSApplication.shared.terminate(nil)
-    }
-
-    @objc
-    func startEnrollment() {
-        if isScanning || isEnrolling {
-            Logger.enrollment.notice("enrollment skipped: already scanning or enrolling")
-            return
-        }
-        if enrollmentWindow == nil {
-            let window: NSWindow = NSWindow(
-                contentRect: NSRect(
-                    x: 0,
-                    y: 0,
-                    width: 400,
-                    height: 520
-                ),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
-            )
-            window.title = "Enroll Face"
-            window.contentView = NSHostingView(
-                rootView: EnrollmentView(
-                    progress: enrollmentProgress,
-                    captureSession: cameraCapture.captureSession,
-                    onStart: { [weak self] in self?.beginEnrollmentCapture() },
-                    onClose: { [weak self] in self?.enrollmentWindow?.close() }
-                )
-                // ขนาดกำหนดที่นี่ ไม่ใช่ใน EnrollmentView (หน้า Face ใน Settings ใช้ขนาดอื่น)
-                .frame(width: 400, height: 520)
-            )
-            // หน้าต่างที่สร้างด้วยโค้ดจะถูกคืนหน่วยความจำเองเมื่อกดปิด (ค่าเริ่มต้น true)
-            window.isReleasedWhenClosed = false
-            // ให้ windowWillClose ถูกเรียกทุกครั้งที่หน้าต่างปิด (ปุ่มแดง / Cancel / Done)
-            // ถ้าลืมบรรทัดนี้ จะไม่มี error แต่ windowWillClose จะไม่ถูกเรียกเลย
-            window.delegate = self
-            window.center()
-            enrollmentWindow = window
-        }
-        // แอปเป็น .accessory (ไม่มี Dock): ต้อง activate ก่อน ไม่งั้นหน้าต่างไปอยู่หลังแอปอื่น
-        NSApp.activate()
-        enrollmentWindow?.makeKeyAndOrderFront(nil)
-        // แค่เปิดหน้าแนะนำ: กล้องยังไม่เปิดจนกว่าจะกด Get Started (beginEnrollmentCapture)
-        enrollmentProgress.collectedCount = 0
-        enrollmentProgress.stage = .intro
-    }
-
-    @objc
-    func showSetPasswordDialog() {
-        NSApp.activate()
-        let passwordField: NSSecureTextField = NSSecureTextField(
-            frame: NSRect(
-                x: 0,
-                y: 0,
-                width: 240,
-                height: 24
-            )
-        )
-        let passwordAlert: NSAlert = NSAlert()
-        passwordAlert.messageText = "Set your Mac login password"
-        passwordAlert.informativeText =
-            "It is stored in your Keychain and typed on the lock screen after your face is recognized. "
-            + "Enter your exact login password: a wrong one is typed as a failed login attempt."
-        passwordAlert.accessoryView = passwordField
-        passwordAlert.addButton(withTitle: "Save")
-        passwordAlert.addButton(withTitle: "Cancel")
-        passwordAlert.window.initialFirstResponder = passwordField
-        let response: NSApplication.ModalResponse = passwordAlert.runModal()
-
-        // ปุ่มแรก คือ Save; อย่างอื่นคือยกเลิก ห้ามแตะรหัสเดิมใน Keychain
-        guard response == .alertFirstButtonReturn else {
-            return
-        }
-        guard !passwordField.stringValue.isEmpty else {
-            Logger.app.error("empty password, not saved")
-            return
-        }
-        // ห้าม print รหัส: error ของ Keychain มีแค่รหัส
-        do {
-            try PasswordStore.save(password: passwordField.stringValue)
-            Logger.app.notice("password saved")
-        } catch {
-            Logger.app.error(
-                "password save failed: \(error.localizedDescription, privacy: .public)")
-        }
     }
 
     func resetScanDecision() {
@@ -304,25 +189,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func updateStartAtLoginMenuState() {
-        startAtLoginMenuItem?.state = LoginItem.isEnabled ? .on : .off
-    }
-
-    @objc
-    func toggleStartAtLogin() {
-        do {
-            // สลับเป็นค่าตรงข้ามกับตอนนี้: ครอบคลุมทั้งเปิดและปิด
-            try LoginItem.setEnabled(!LoginItem.isEnabled)
-        } catch {
-            Logger.app.error(
-                "start at login failed: \(error.localizedDescription, privacy: .public)")
-        }
-        if LoginItem.requiresApproval {
-            Logger.app.notice("approve FaceUnlock in System Settings → General → Login Items")
-        }
-        updateStartAtLoginMenuState()
-    }
-
     /// ที่เดียวที่เลิก enroll กลางทาง: Cancel / เปลี่ยนหน้าใน Settings / ปิดหน้าต่างใดก็ได้
     /// ยังไม่ครบ = ยกเลิก → ปิดกล้อง ทิ้ง embedding ห้าม save
     /// ครบแล้ว (Done) หรือยังอยู่หน้าแนะนำ → isEnrolling เป็น false อยู่แล้ว
@@ -339,7 +205,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         enrollmentProgress.stage = .intro
     }
 
-    /// ปิดหน้าต่าง Enrollment หรือ Settings (ทั้งคู่ตั้ง delegate = self)
+    /// ปิดหน้าต่าง Settings (ตั้ง delegate = self ใน showSettings): หยุด enroll ถ้ายังสแกนอยู่
     func windowWillClose(_ notification: Notification) {
         cancelEnrollment()
     }
