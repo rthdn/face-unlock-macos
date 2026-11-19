@@ -223,6 +223,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     onStart: { [weak self] in self?.beginEnrollmentCapture() },
                     onClose: { [weak self] in self?.enrollmentWindow?.close() }
                 )
+                // ขนาดกำหนดที่นี่ ไม่ใช่ใน EnrollmentView (หน้า Face ใน Settings ใช้ขนาดอื่น)
+                .frame(width: 400, height: 520)
             )
             // หน้าต่างที่สร้างด้วยโค้ดจะถูกคืนหน่วยความจำเองเมื่อกดปิด (ค่าเริ่มต้น true)
             window.isReleasedWhenClosed = false
@@ -321,17 +323,25 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateStartAtLoginMenuState()
     }
 
-    /// ที่เดียวที่เลิก enroll กลางทาง: หน้าต่างปิดทางไหนก็มาที่นี่
-    /// ปิดก่อนเก็บครบ = ยกเลิก → ปิดกล้อง ทิ้ง embedding ห้าม save
-    /// ปิดหลังครบ (Done) หรือจากหน้าแนะนำ → isEnrolling เป็น false อยู่แล้ว ไม่ต้องทำอะไร
-    func windowWillClose(_ notification: Notification) {
-        if !isEnrolling {
-            return
+    /// ที่เดียวที่เลิก enroll กลางทาง: Cancel / เปลี่ยนหน้าใน Settings / ปิดหน้าต่างใดก็ได้
+    /// ยังไม่ครบ = ยกเลิก → ปิดกล้อง ทิ้ง embedding ห้าม save
+    /// ครบแล้ว (Done) หรือยังอยู่หน้าแนะนำ → isEnrolling เป็น false อยู่แล้ว
+    /// ถูกเรียกซ้ำได้ (เช่น windowWillClose + onDisappear): ครั้งที่สองไม่มีอะไรเกิด
+    func cancelEnrollment() {
+        if isEnrolling {
+            cameraCapture.stop()
+            isEnrolling = false
+            enrollmentEmbeddings.removeAll()
+            Logger.enrollment.notice("enrollment cancelled")
         }
-        cameraCapture.stop()
-        isEnrolling = false
-        enrollmentEmbeddings.removeAll()
-        Logger.enrollment.notice("enrollment cancelled")
+        // กลับหน้าแนะนำเสมอ (รวมกรณีกด Done หลังครบ)
+        enrollmentProgress.collectedCount = 0
+        enrollmentProgress.stage = .intro
+    }
+
+    /// ปิดหน้าต่าง Enrollment หรือ Settings (ทั้งคู่ตั้ง delegate = self)
+    func windowWillClose(_ notification: Notification) {
+        cancelEnrollment()
     }
 
     /// ปุ่ม Get Started: เปิดกล้องและเริ่มเก็บ embedding
@@ -367,8 +377,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             )
             window.title = "Settings"
             window.contentView = NSHostingView(
-                rootView: SettingsView()
+                rootView: SettingsView(
+                    enrollmentProgress: enrollmentProgress,
+                    captureSession: cameraCapture.captureSession,
+                    onStartEnrollment: { [weak self] in self?.beginEnrollmentCapture() },
+                    // ในหน้า Settings: Cancel / Done ไม่ปิดหน้าต่าง แค่หยุดแล้วกลับหน้าแนะนำ
+                    onFinishEnrollment: { [weak self] in self?.cancelEnrollment() }
+                )
             )
+            // ปิดหน้าต่าง Settings ระหว่างสแกน → windowWillClose → cancelEnrollment
+            window.delegate = self
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window

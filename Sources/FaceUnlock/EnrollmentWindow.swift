@@ -119,7 +119,7 @@ struct EnrollmentView: View {
             }
         }
         .padding(24)
-        .frame(width: 400, height: 520)
+        // ไม่กำหนดขนาดตายตัวที่นี่: หน้าต่าง Enrollment ใส่ .frame(400×520) เอง ส่วนหน้า Face อยู่ใน ScrollView
     }
 }
 

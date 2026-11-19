@@ -1,3 +1,4 @@
+import AVFoundation
 import OSLog
 import SwiftUI
 
@@ -123,6 +124,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
+    // ของจาก AppDelegate สำหรับหน้า Face (ใช้ EnrollmentView ตัวเดียวกับหน้าต่าง Enrollment)
+    let enrollmentProgress: EnrollmentProgress
+    let captureSession: AVCaptureSession
+    let onStartEnrollment: () -> Void
+    let onFinishEnrollment: () -> Void
+
     // pane ที่เลือกอยู่: เก็บใน view เอง (@State) เพราะ AppDelegate ไม่ต้องรู้
     @State private var selectedPane: SettingsPane? = .face
 
@@ -142,9 +149,26 @@ struct SettingsView: View {
             // Group: ห่อ switch ให้เป็น view ก้อนเดียว จะได้ใส่ modifier (.navigationTitle) ได้
             Group {
                 switch selectedPane {
-                // หน้าชั่วคราว: ใช้ Form ไว้ก่อน (เนื้อหาที่เลื่อนไม่ได้จะมีเส้นใต้ชื่อหน้า)
                 case .face:
-                    Form { Text("Coming soon") }.formStyle(.grouped)
+                    // Form + Section: ได้การ์ดพื้นหลังแบบเดียวกับหน้า General / Password
+                    // Form เลื่อนได้ในตัว จึงไม่มีเส้นใต้ชื่อหน้า
+                    Form {
+                        Section {
+                            EnrollmentView(
+                                progress: enrollmentProgress,
+                                captureSession: captureSession,
+                                onStart: onStartEnrollment,
+                                onClose: onFinishEnrollment
+                            )
+                            // แถวใน Form ชิดซ้ายเป็นค่าเริ่มต้น: ขยายเต็มความกว้างให้เนื้อหาอยู่กลางการ์ด
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .formStyle(.grouped)
+                    // เปลี่ยนไปหน้าอื่นระหว่างสแกน → หยุดกล้อง ไม่ save
+                    .onDisappear {
+                        onFinishEnrollment()
+                    }
                 case .password:
                     PasswordSettingsView()
                 case .general:
