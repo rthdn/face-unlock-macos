@@ -5,11 +5,14 @@ swift build -c release
 
 rm -rf build/FaceUnlock.app
 
-mkdir -p build/FaceUnlock.app/Contents/MacOS
+mkdir -p build/FaceUnlock.app/Contents/MacOS build/FaceUnlock.app/Contents/Resources
 
 cp .build/release/FaceUnlock build/FaceUnlock.app/Contents/MacOS/FaceUnlock
 
 cp AppBundle/Info.plist build/FaceUnlock.app/Contents/Info.plist
+
+# app icon
+cp AppBundle/FaceUnlock.icns build/FaceUnlock.app/Contents/Resources/FaceUnlock.icns
 
 codesign --force --sign "${CODESIGN_IDENTITY:-Apple Development}" build/FaceUnlock.app
 

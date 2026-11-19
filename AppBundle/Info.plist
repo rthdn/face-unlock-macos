@@ -8,6 +8,8 @@
     <string>FaceUnlock</string>
     <key>CFBundleName</key>
     <string>FaceUnlock</string>
+    <key>CFBundleIconFile</key>
+    <string>FaceUnlock</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
