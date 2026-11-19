@@ -160,6 +160,62 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(quitMenuItem)
 
         statusBarItem.menu = menu
+        NSApp.mainMenu = makeMainMenu()
+    }
+
+    /// เมนูแอปมุมซ้ายบน: เห็นเฉพาะตอนหน้าต่าง Settings เปิด (activation policy เป็น .regular)
+    /// มีเมนู Edit ด้วย ไม่งั้น ⌘V / ⌘C / ⌘A ใช้ในช่องรหัสผ่านไม่ได้
+    func makeMainMenu() -> NSMenu {
+        let mainMenu: NSMenu = NSMenu()
+
+        // เมนูแรกคือเมนูชื่อแอป (macOS ใช้ชื่อแอปเป็นหัวข้อเอง)
+        let applicationMenu: NSMenu = NSMenu()
+        let settingsMenuItem: NSMenuItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(showSettings),
+            keyEquivalent: ","
+        )
+        settingsMenuItem.target = self
+        applicationMenu.addItem(settingsMenuItem)
+        applicationMenu.addItem(NSMenuItem.separator())
+        let quitMenuItem: NSMenuItem = NSMenuItem(
+            title: "Quit FaceUnlock",
+            action: #selector(quitApplication),
+            keyEquivalent: "q"
+        )
+        quitMenuItem.target = self
+        applicationMenu.addItem(quitMenuItem)
+        let applicationMenuItem: NSMenuItem = NSMenuItem()
+        applicationMenuItem.submenu = applicationMenu
+        mainMenu.addItem(applicationMenuItem)
+
+        // target เป็น nil: ส่งไปที่ช่องที่กำลังพิมพ์อยู่ (first responder) เอง
+        let editMenu: NSMenu = NSMenu(title: "Edit")
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        let editMenuItem: NSMenuItem = NSMenuItem()
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        let windowMenu: NSMenu = NSMenu(title: "Window")
+        windowMenu.addItem(
+            NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowMenu.addItem(
+            NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        let windowMenuItem: NSMenuItem = NSMenuItem()
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        return mainMenu
+    }
+
+    /// เปิดแอปซ้ำ (Spotlight / Applications / `open`) ตอนที่รันอยู่แล้ว → เปิดหน้าต่าง Settings
+    /// ทางเดียวที่เข้า Settings ได้ ถ้าผู้ใช้ซ่อนไอคอนแถบเมนูใน System Settings → Menu Bar
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return true
     }
 
     @objc
@@ -208,6 +264,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// ปิดหน้าต่าง Settings (ตั้ง delegate = self ใน showSettings): หยุด enroll ถ้ายังสแกนอยู่
     func windowWillClose(_ notification: Notification) {
         cancelEnrollment()
+        // กลับเป็นแอปแถบเมนู: ไอคอนใน Dock และเมนูแอปมุมซ้ายบนหายไป
+        NSApp.setActivationPolicy(.accessory)
     }
 
     /// หุบหน้าต่าง Settings ลง Dock: ไม่เรียก windowWillClose / onDisappear
@@ -264,6 +322,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.center()
             settingsWindow = window
         }
+        // ระหว่างเปิด Settings ให้เป็นแอปปกติ: มีไอคอนใน Dock, ⌘Tab เห็น, มีเมนูแอปมุมซ้ายบน
+        // ปิดหน้าต่างแล้วกลับเป็น .accessory ใน windowWillClose
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         // หุบอยู่ใน Dock: เรียกกลับขึ้นมาก่อน (makeKeyAndOrderFront อย่างเดียวไม่คืนหน้าต่างที่หุบ)
         if settingsWindow?.isMiniaturized == true {
