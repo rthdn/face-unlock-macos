@@ -1,4 +1,39 @@
+import OSLog
 import SwiftUI
+
+struct GeneralSettingsView: View {
+    // ค่าที่ Toggle ผูกอยู่ ตั้งต้นจากระบบ
+    @State private var isStartAtLoginEnabled: Bool = LoginItem.isEnabled
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Start at Login", isOn: $isStartAtLoginEnabled)
+            } footer: {
+                Text("Face Unlock runs in the background to scan your face when your Mac wakes.")
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: isStartAtLoginEnabled) { _, shouldEnable in
+            // กันวนซ้ำ: ถ้าระบบตรงกับที่ขออยู่แล้ว (เช่นเพิ่งอ่านค่ากลับมา) ไม่ต้องทำอะไร
+            guard shouldEnable != LoginItem.isEnabled else { return }
+            do {
+                try LoginItem.setEnabled(shouldEnable)
+            } catch {
+                Logger.app.error("start at login failed: \(error.localizedDescription, privacy: .public)")
+            }
+            if LoginItem.requiresApproval {
+                Logger.app.notice("approve FaceUnlock in System Settings → General → Login Items")
+            }
+            // แสดงค่าจริงจากระบบเสมอ: ถ้าลงทะเบียนไม่สำเร็จ สวิตช์จะเด้งกลับ
+            isStartAtLoginEnabled = LoginItem.isEnabled
+        }
+        .onAppear {
+            // อาจถูกเปลี่ยนจาก System Settings ระหว่างที่หน้าต่างปิดอยู่
+            isStartAtLoginEnabled = LoginItem.isEnabled
+        }
+    }
+}
 
 /// หน้าในหน้าต่าง Settings (รายการใน sidebar)
 ///
@@ -20,14 +55,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: return "General"
         }
     }
-
-    var symbolName: String {
-        switch self {
-        case .face: return "person.fill.viewfinder"
-        case .password: return "key"
-        case .general: return "gearshape"
-        }
-    }
 }
 
 struct SettingsView: View {
@@ -37,8 +64,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView {
             List(SettingsPane.allCases, selection: $selectedPane) { settingsPane in
-                Label(settingsPane.title, systemImage: settingsPane.symbolName)
+                Text(settingsPane.title)
                     .tag(settingsPane)
+                    // ไม่มีไอคอนข้างหน้า: ขยับข้อความเข้ามาไม่ให้ชิดขอบแถบที่เลือก
+                    .padding(.leading, 4)
             }
             // ล็อกความกว้าง sidebar ไม่ให้ลากยืดหด
             .navigationSplitViewColumnWidth(min: 180, ideal: 180, max: 180)
@@ -48,18 +77,23 @@ struct SettingsView: View {
             // Group: ห่อ switch ให้เป็น view ก้อนเดียว จะได้ใส่ modifier (.navigationTitle) ได้
             Group {
                 switch selectedPane {
+                // หน้าชั่วคราว: ใช้ Form ไว้ก่อน (เนื้อหาที่เลื่อนไม่ได้จะมีเส้นใต้ชื่อหน้า)
                 case .face:
-                    Text("Face")
+                    Form { Text("Coming soon") }.formStyle(.grouped)
                 case .password:
-                    Text("Password")
+                    Form { Text("Coming soon") }.formStyle(.grouped)
                 case .general:
-                    Text("General")
+                    GeneralSettingsView()
                 case nil:
                     Text("Select a section")
                 }
             }
             // ชื่อบนแถบหัวหน้าต่างเปลี่ยนตามหน้าที่เลือก (?? = ถ้าเป็น nil ใช้ "Settings")
             .navigationTitle(selectedPane?.title ?? "Settings")
+            // ช่องว่างใน toolbar (ไม่มีปุ่ม): ทำให้หน้าต่างมี toolbar จริง แถวบนสูงขึ้น 32 → 52 pt แบบ System Settings
+            .toolbar {
+                ToolbarSpacer(.flexible)
+            }
             // แต่ละหน้าต้องเป็นเนื้อหาที่เลื่อนได้ (Form / ScrollView)
             // ถ้าเป็น view ธรรมดา toolbar จะวาดเส้นแข็งใต้ชื่อหน้า แทน scroll edge effect ของ macOS 26
         }

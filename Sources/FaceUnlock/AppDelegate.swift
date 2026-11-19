@@ -1,6 +1,5 @@
 import AppKit
 import OSLog
-import ServiceManagement
 import SwiftUI
 @preconcurrency import Vision
 
@@ -304,22 +303,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func updateStartAtLoginMenuState() {
-        startAtLoginMenuItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        startAtLoginMenuItem?.state = LoginItem.isEnabled ? .on : .off
     }
 
     @objc
     func toggleStartAtLogin() {
         do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
+            // สลับเป็นค่าตรงข้ามกับตอนนี้: ครอบคลุมทั้งเปิดและปิด
+            try LoginItem.setEnabled(!LoginItem.isEnabled)
         } catch {
             Logger.app.error(
                 "start at login failed: \(error.localizedDescription, privacy: .public)")
         }
-        if SMAppService.mainApp.status == .requiresApproval {
+        if LoginItem.requiresApproval {
             Logger.app.notice("approve FaceUnlock in System Settings → General → Login Items")
         }
         updateStartAtLoginMenuState()
