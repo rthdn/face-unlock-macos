@@ -33,6 +33,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     var enrollmentWindow: NSWindow?
 
+    var settingsWindow: NSWindow?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
@@ -55,7 +57,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         self.enrolledFaceProfile = loadedFaceProfile
                     }
                 } catch {
-                    Logger.scan.error("profile load failed: \(error.localizedDescription, privacy: .public)")
+                    Logger.scan.error(
+                        "profile load failed: \(error.localizedDescription, privacy: .public)")
                     self.enrolledFaceProfile = nil
                 }
                 self.cameraCapture.start()
@@ -118,7 +121,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         self.enrollmentProgress.stage = .finished
                         Logger.enrollment.notice("enrollment saved")
                     } catch {
-                        Logger.enrollment.error("enrollment save failed: \(error.localizedDescription, privacy: .public)")
+                        Logger.enrollment.error(
+                            "enrollment save failed: \(error.localizedDescription, privacy: .public)"
+                        )
                     }
                     self.enrollmentEmbeddings.removeAll()
                 }
@@ -167,6 +172,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         startAtLoginItem.target = self
         menu.addItem(startAtLoginItem)
         startAtLoginMenuItem = startAtLoginItem
+
+        let settingsMenuItem: NSMenuItem = NSMenuItem(
+            title: "Settings",
+            action: #selector(showSettings),
+            keyEquivalent: ","
+        )
+        settingsMenuItem.target = self
+        menu.addItem(settingsMenuItem)
 
         let quitMenuItem: NSMenuItem = NSMenuItem(
             title: "Quit",
@@ -263,7 +276,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try PasswordStore.save(password: passwordField.stringValue)
             Logger.app.notice("password saved")
         } catch {
-            Logger.app.error("password save failed: \(error.localizedDescription, privacy: .public)")
+            Logger.app.error(
+                "password save failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -302,7 +316,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 try SMAppService.mainApp.register()
             }
         } catch {
-            Logger.app.error("start at login failed: \(error.localizedDescription, privacy: .public)")
+            Logger.app.error(
+                "start at login failed: \(error.localizedDescription, privacy: .public)")
         }
         if SMAppService.mainApp.status == .requiresApproval {
             Logger.app.notice("approve FaceUnlock in System Settings → General → Login Items")
@@ -336,5 +351,33 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         enrollmentProgress.stage = .scanning
         cameraCapture.start()
         Logger.enrollment.notice("enrolling: look at the camera and slowly turn your head")
+    }
+
+    @objc
+    func showSettings() {
+        // สร้างครั้งเดียว เก็บไว้ใน settingsWindow: กดเมนูซ้ำจะเรียกหน้าต่างเดิมขึ้นมา ไม่ซ้อนหน้าต่างใหม่
+        if settingsWindow == nil {
+            let window: NSWindow = NSWindow(
+                contentRect: NSRect(
+                    x: 0,
+                    y: 0,
+                    width: 600,
+                    height: 560
+                ),
+                // fullSizeContentView: sidebar ยาวขึ้นไปถึงแถบหัวหน้าต่างแบบ System Settings
+                styleMask: [.titled, .closable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Settings"
+            window.contentView = NSHostingView(
+                rootView: SettingsView()
+            )
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 }

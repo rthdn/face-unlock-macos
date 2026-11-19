@@ -91,7 +91,7 @@ struct EnrollmentView: View {
                     Text("Get Started")
                         .frame(maxWidth: buttonWidth)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
                 // ปุ่มมาตรฐานของ macOS ไม่มี hover: ใช้เคอร์เซอร์รูปมือบอกว่ากดได้
                 .pointerStyle(.link)
@@ -101,6 +101,7 @@ struct EnrollmentView: View {
                     Text("Cancel")
                         .frame(maxWidth: buttonWidth)
                 }
+                .buttonStyle(.glass)
                 .controlSize(.extraLarge)
                 // ปุ่มมาตรฐานของ macOS ไม่มี hover: ใช้เคอร์เซอร์รูปมือบอกว่ากดได้
                 .pointerStyle(.link)
@@ -110,7 +111,7 @@ struct EnrollmentView: View {
                     Text("Done")
                         .frame(maxWidth: buttonWidth)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
                 // ปุ่มมาตรฐานของ macOS ไม่มี hover: ใช้เคอร์เซอร์รูปมือบอกว่ากดได้
                 .pointerStyle(.link)
