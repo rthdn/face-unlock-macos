@@ -39,6 +39,17 @@ enum PasswordStore {
         }
     }
 
+    /// มีรหัสเก็บไว้แล้วหรือยัง โดยไม่อ่านรหัสออกมา
+    ///
+    /// ไม่ใส่ `kSecReturnData`: ระบบบอกแค่ว่ามี item อยู่ ไม่คืนรหัส
+    /// (ใช้ `load()` แค่เพื่อเช็กจะดึงรหัสจริงเข้าหน่วยความจำโดยไม่จำเป็น)
+    static var isPasswordSet: Bool {
+        var existenceQuery: [String: Any] = baseQuery()
+        existenceQuery[kSecMatchLimit as String] = kSecMatchLimitOne
+        let existenceStatus: OSStatus = SecItemCopyMatching(existenceQuery as CFDictionary, nil)
+        return existenceStatus == errSecSuccess
+    }
+
     static func load() throws -> String? {
         var loadQuery: [String: Any] = baseQuery()
         loadQuery[kSecReturnData as String] = true

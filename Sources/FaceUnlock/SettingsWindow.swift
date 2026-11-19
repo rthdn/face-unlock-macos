@@ -35,6 +35,71 @@ struct GeneralSettingsView: View {
     }
 }
 
+struct PasswordSettingsView: View {
+    // ข้อความในช่อง: ล้างทิ้งทันทีหลังกด Save และเมื่อออกจากหน้านี้
+    @State private var passwordText: String = ""
+
+    // มีรหัสเก็บใน Keychain แล้วหรือยัง (เช็กโดยไม่อ่านรหัสออกมา)
+    @State private var isPasswordSet: Bool = PasswordStore.isPasswordSet
+
+    var body: some View {
+        Form {
+            Section {
+                // ช่องเขียนอย่างเดียว: ไม่เติมรหัสเดิม ไม่มีปุ่มแสดงรหัส
+                SecureField("Mac login password", text: $passwordText)
+                    .onSubmit {
+                        savePassword()
+                    }
+            } footer: {
+                Text(
+                    "Stored in your Keychain and typed on the lock screen after your face is recognized. "
+                        + "Enter your exact login password: a wrong one is typed as a failed login attempt."
+                )
+            }
+
+            Section {
+                HStack {
+                    if isPasswordSet {
+                        Label("Password saved", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Label("No password set", systemImage: "exclamationmark.circle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    Button("Save") {
+                        savePassword()
+                    }
+                    .disabled(passwordText.isEmpty)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            isPasswordSet = PasswordStore.isPasswordSet
+        }
+        .onDisappear {
+            // พิมพ์ค้างไว้แล้วเปลี่ยนหน้า / ปิดหน้าต่าง: ไม่ให้รหัสค้างใน @State
+            passwordText = ""
+        }
+    }
+
+    func savePassword() {
+        // onSubmit (กด Return) เรียกได้แม้ช่องว่าง: กันไว้ที่นี่ด้วย
+        guard !passwordText.isEmpty else { return }
+        do {
+            try PasswordStore.save(password: passwordText)
+            Logger.app.notice("password saved")
+        } catch {
+            Logger.app.error("password save failed: \(error.localizedDescription, privacy: .public)")
+        }
+        // ล้างช่องเสมอ ทั้งสำเร็จและล้มเหลว
+        passwordText = ""
+        // อ่านค่าจริงจาก Keychain กลับมา ไม่ตั้ง true เอง
+        isPasswordSet = PasswordStore.isPasswordSet
+    }
+}
+
 /// หน้าในหน้าต่าง Settings (รายการใน sidebar)
 ///
 /// `CaseIterable`: ได้ `allCases` ไว้วนสร้างรายการ sidebar
@@ -81,7 +146,7 @@ struct SettingsView: View {
                 case .face:
                     Form { Text("Coming soon") }.formStyle(.grouped)
                 case .password:
-                    Form { Text("Coming soon") }.formStyle(.grouped)
+                    PasswordSettingsView()
                 case .general:
                     GeneralSettingsView()
                 case nil:
