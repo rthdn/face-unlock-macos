@@ -210,6 +210,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         cancelEnrollment()
     }
 
+    /// หุบหน้าต่าง Settings ลง Dock: ไม่เรียก windowWillClose / onDisappear
+    /// ถ้าไม่หยุดตรงนี้ กล้องจะสแกนต่อทั้งที่มองไม่เห็น และอาจ save ทับโปรไฟล์ (ทดสอบแล้ว: ไฟกล้องยังติด)
+    func windowWillMiniaturize(_ notification: Notification) {
+        cancelEnrollment()
+    }
+
     /// ปุ่ม Get Started: เปิดกล้องและเริ่มเก็บ embedding
     /// stage เป็น .finished ตอน save สำเร็จใน onFaceEmbedding เท่านั้น ไม่ใช่ที่นี่
     func beginEnrollmentCapture() {
@@ -237,7 +243,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     height: 560
                 ),
                 // fullSizeContentView: sidebar ยาวขึ้นไปถึงแถบหัวหน้าต่างแบบ System Settings
-                styleMask: [.titled, .closable, .fullSizeContentView],
+                // miniaturizable: ปุ่มเหลือง (หุบลง Dock) ไม่ใส่ resizable: ขนาดตายตัว ปุ่มเขียวจึงกดไม่ได้
+                styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
@@ -258,6 +265,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             settingsWindow = window
         }
         NSApp.activate()
+        // หุบอยู่ใน Dock: เรียกกลับขึ้นมาก่อน (makeKeyAndOrderFront อย่างเดียวไม่คืนหน้าต่างที่หุบ)
+        if settingsWindow?.isMiniaturized == true {
+            settingsWindow?.deminiaturize(nil)
+        }
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 }
