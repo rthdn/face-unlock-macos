@@ -30,6 +30,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     var settingsWindow: NSWindow?
 
+    // เวลาที่เปิดแอปซ้ำ (Spotlight / Applications) ล่าสุด: ใช้จับจังหวะที่ macOS เลื่อนจอเองหลังจากนั้น
+    var lastReopenDate: Date?
+
+    var activeSpaceObserver: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
@@ -135,6 +140,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         cameraCapture.configure()
         wakeMonitor.start()
+        // เปิดจาก Spotlight ตอนอยู่ในแอปเต็มจอ: แอปเปิดหน้าต่างก่อน แล้ว macOS ค่อยเลื่อนจอไป desktop
+        // หน้าต่างจึงค้างอยู่หน้าเดิม → ถ้า desktop เปลี่ยนภายใน 2 วิหลังเปิดซ้ำ ให้ย้ายหน้าต่างตามมา
+        // จำกัดเวลาไว้ ไม่งั้นทุกครั้งที่ผู้ใช้สลับ desktop เอง หน้าต่างจะตามไปด้วย
+        activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main,
+            using: { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.bringSettingsWindowToActiveSpaceAfterReopen()
+                }
+            }
+        )
         if let button: NSStatusBarButton = statusBarItem.button,
             let icon: NSImage = NSImage(
                 systemSymbolName: "person.fill.viewfinder", accessibilityDescription: "Face Unlock")
@@ -143,9 +161,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let menu: NSMenu = NSMenu()
 
+        // เมนูบนแถบเมนู: เปิดผ่านทางเดียวกับ Spotlight (เลื่อนจอไป desktop ถ้าอยู่ในแอปเต็มจอ)
         let settingsMenuItem: NSMenuItem = NSMenuItem(
             title: "Settings",
-            action: #selector(showSettings),
+            action: #selector(openSettingsLikeSpotlight),
             keyEquivalent: ","
         )
         settingsMenuItem.target = self
@@ -214,8 +233,44 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// เปิดแอปซ้ำ (Spotlight / Applications / `open`) ตอนที่รันอยู่แล้ว → เปิดหน้าต่าง Settings
     /// ทางเดียวที่เข้า Settings ได้ ถ้าผู้ใช้ซ่อนไอคอนแถบเมนูใน System Settings → Menu Bar
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        lastReopenDate = Date()
         showSettings()
         return true
+    }
+
+    /// Settings จากแถบเมนู: ให้ macOS "เปิดแอปนี้ซ้ำ" เหมือนกด Enter ใน Spotlight
+    /// ระบบจะเลื่อนจอไป desktop (ถ้าอยู่ในแอปเต็มจอ) แล้วเรียก applicationShouldHandleReopen → showSettings
+    /// เรียก showSettings ตรงๆ หน้าต่างจะขึ้นทับแอปเต็มจอแทน (ทดสอบแล้ว)
+    /// ถ้าเปิดไม่ได้ (เช่นรันจาก swift run ไม่มี app bundle) ใช้ showSettings ตรงๆ แทน
+    @objc
+    func openSettingsLikeSpotlight() {
+        let openConfiguration: NSWorkspace.OpenConfiguration = NSWorkspace.OpenConfiguration()
+        openConfiguration.activates = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: openConfiguration) {
+            _, error in
+            if let error: Error = error {
+                Logger.app.error("reopen for settings failed: \(error.localizedDescription, privacy: .public)")
+                Task { @MainActor [weak self] in
+                    self?.showSettings()
+                }
+            }
+        }
+    }
+
+    func bringSettingsWindowToActiveSpaceAfterReopen() {
+        guard let lastReopenDate: Date = lastReopenDate,
+            Date().timeIntervalSince(lastReopenDate) < 2,
+            let settingsWindow: NSWindow = settingsWindow,
+            settingsWindow.isVisible,
+            !settingsWindow.isOnActiveSpace
+        else {
+            return
+        }
+        // ใช้ครั้งเดียวต่อการเปิดซ้ำหนึ่งครั้ง
+        self.lastReopenDate = nil
+        // collectionBehavior = .moveToActiveSpace: makeKeyAndOrderFront ย้ายหน้าต่างมา desktop ปัจจุบัน
+        NSApp.activate()
+        settingsWindow.makeKeyAndOrderFront(nil)
     }
 
     @objc
@@ -319,6 +374,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // ปิดหน้าต่าง Settings ระหว่างสแกน → windowWillClose → cancelEnrollment
             window.delegate = self
             window.isReleasedWhenClosed = false
+            window.collectionBehavior = .moveToActiveSpace
             window.center()
             settingsWindow = window
         }
