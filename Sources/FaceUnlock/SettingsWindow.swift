@@ -43,18 +43,29 @@ struct PasswordSettingsView: View {
     // มีรหัสเก็บใน Keychain แล้วหรือยัง (เช็กโดยไม่อ่านรหัสออกมา)
     @State private var isPasswordSet: Bool = PasswordStore.isPasswordSet
 
+    // ครั้งล่าสุดที่กด Save รหัสไม่ตรงกับรหัส login → ไม่บันทึก และแสดงข้อความแดง
+    @State private var isLastAttemptIncorrect: Bool = false
+
     var body: some View {
         Form {
             Section {
-                // ช่องเขียนอย่างเดียว: ไม่เติมรหัสเดิม ไม่มีปุ่มแสดงรหัส
-                SecureField("Mac login password", text: $passwordText)
-                    .onSubmit {
-                        savePassword()
-                    }
+                SecureField(
+                    text: $passwordText,
+                    prompt: Text(isPasswordSet ? "••••••••" : "Enter your login password")
+                ) {
+                    Text("Mac Login Password")
+                }
+                .onSubmit {
+                    savePassword()
+                }
+                if isLastAttemptIncorrect {
+                    Label("Incorrect password. It was not saved.", systemImage: "xmark.circle.fill")
+                        .foregroundStyle(.red)
+                }
             } footer: {
                 Text(
                     "Stored in your Keychain and typed on the lock screen after your face is recognized. "
-                        + "Enter your exact login password: a wrong one is typed as a failed login attempt."
+                        + "It is checked against your login password before it is saved."
                 )
             }
 
@@ -82,17 +93,26 @@ struct PasswordSettingsView: View {
         .onDisappear {
             // พิมพ์ค้างไว้แล้วเปลี่ยนหน้า / ปิดหน้าต่าง: ไม่ให้รหัสค้างใน @State
             passwordText = ""
+            isLastAttemptIncorrect = false
         }
     }
 
     func savePassword() {
         // onSubmit (กด Return) เรียกได้แม้ช่องว่าง: กันไว้ที่นี่ด้วย
         guard !passwordText.isEmpty else { return }
-        do {
-            try PasswordStore.save(password: passwordText)
-            Logger.app.notice("password saved")
-        } catch {
-            Logger.app.error("password save failed: \(error.localizedDescription, privacy: .public)")
+        // ตรวจกับรหัส login ก่อน: รหัสผิดไม่บันทึก (ไม่งั้นจะถูกพิมพ์เป็น login ผิดทุกครั้งที่สแกนผ่าน)
+        // ตรวจไม่ได้ (.couldNotCheck) → บันทึกตามเดิม
+        if PasswordVerifier.check(passwordText) == .incorrect {
+            isLastAttemptIncorrect = true
+            Logger.app.error("password not saved: does not match the login password")
+        } else {
+            isLastAttemptIncorrect = false
+            do {
+                try PasswordStore.save(password: passwordText)
+                Logger.app.notice("password saved")
+            } catch {
+                Logger.app.error("password save failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
         // ล้างช่องเสมอ ทั้งสำเร็จและล้มเหลว
         passwordText = ""
