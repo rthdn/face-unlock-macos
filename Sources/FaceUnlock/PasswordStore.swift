@@ -39,6 +39,22 @@ enum PasswordStore {
         }
     }
 
+    static let outdatedFlagKey: String = "savedPasswordOutdated"
+
+    /// รหัสที่เก็บไว้ไม่ตรงกับรหัส login แล้ว (เช่นเปลี่ยนรหัสเครื่องไป) ตรวจเจอครั้งเดียวแล้วจำไว้
+    ///
+    /// ตรวจรหัสผิดนับเป็น login ผิด 1 ครั้ง (failedLoginCount) → ห้ามตรวจซ้ำทุกครั้งที่ปลุกเครื่อง
+    /// เก็บใน UserDefaults ได้ เพราะเป็นแค่ true/false ไม่ใช่ข้อมูลลับ และต้องจำได้หลังปิดแอป
+    /// ล้างเมื่อบันทึกรหัสใหม่ในหน้า Password
+    static var isSavedPasswordOutdated: Bool {
+        get {
+            return UserDefaults.standard.bool(forKey: outdatedFlagKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: outdatedFlagKey)
+        }
+    }
+
     /// มีรหัสเก็บไว้แล้วหรือยัง โดยไม่อ่านรหัสออกมา
     ///
     /// ไม่ใส่ `kSecReturnData`: ระบบบอกแค่ว่ามี item อยู่ ไม่คืนรหัส

@@ -46,6 +46,9 @@ struct PasswordSettingsView: View {
     // ครั้งล่าสุดที่กด Save รหัสไม่ตรงกับรหัส login → ไม่บันทึก และแสดงข้อความแดง
     @State private var isLastAttemptIncorrect: Bool = false
 
+    // รหัสที่เก็บไว้ไม่ตรงกับรหัส login แล้ว (ตรวจเจอตอนจะพิมพ์บนหน้าจอล็อก)
+    @State private var isSavedPasswordOutdated: Bool = PasswordStore.isSavedPasswordOutdated
+
     var body: some View {
         Form {
             Section {
@@ -71,7 +74,13 @@ struct PasswordSettingsView: View {
 
             Section {
                 HStack {
-                    if isPasswordSet {
+                    if isPasswordSet && isSavedPasswordOutdated {
+                        Label(
+                            "Saved password no longer matches your login password",
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .foregroundStyle(.orange)
+                    } else if isPasswordSet {
                         Label("Password saved", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     } else {
@@ -89,6 +98,7 @@ struct PasswordSettingsView: View {
         .formStyle(.grouped)
         .onAppear {
             isPasswordSet = PasswordStore.isPasswordSet
+            isSavedPasswordOutdated = PasswordStore.isSavedPasswordOutdated
         }
         .onDisappear {
             // พิมพ์ค้างไว้แล้วเปลี่ยนหน้า / ปิดหน้าต่าง: ไม่ให้รหัสค้างใน @State
@@ -109,6 +119,8 @@ struct PasswordSettingsView: View {
             isLastAttemptIncorrect = false
             do {
                 try PasswordStore.save(password: passwordText)
+                // รหัสใหม่ถูกต้องแล้ว: กลับมาพิมพ์บนหน้าจอล็อกได้
+                PasswordStore.isSavedPasswordOutdated = false
                 Logger.app.notice("password saved")
             } catch {
                 Logger.app.error("password save failed: \(error.localizedDescription, privacy: .public)")
@@ -118,6 +130,7 @@ struct PasswordSettingsView: View {
         passwordText = ""
         // อ่านค่าจริงจาก Keychain กลับมา ไม่ตั้ง true เอง
         isPasswordSet = PasswordStore.isPasswordSet
+        isSavedPasswordOutdated = PasswordStore.isSavedPasswordOutdated
     }
 }
 

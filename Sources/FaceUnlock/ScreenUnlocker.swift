@@ -12,6 +12,11 @@ enum ScreenUnlocker {
             Logger.unlock.error("no Accessibility permission")
             return
         }
+        // รู้แล้วว่ารหัสหมดอายุ: ไม่ตรวจซ้ำ ไม่พิมพ์ (ทั้งสองอย่างนับเป็น login ผิด)
+        guard !PasswordStore.isSavedPasswordOutdated else {
+            Logger.unlock.error("saved password is outdated, set it again in Settings → Password")
+            return
+        }
 
         let password: String
 
@@ -23,6 +28,13 @@ enum ScreenUnlocker {
             password = loadedPassword
         } catch {
             Logger.unlock.error("password load failed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        // ตรวจกับรหัส login ก่อนพิมพ์ (เช่นเปลี่ยนรหัสเครื่องไปแล้ว)
+        // ผิด → จำไว้ ไม่พิมพ์ / ตรวจไม่ได้ → พิมพ์ตามเดิม
+        if PasswordVerifier.check(password) == .incorrect {
+            PasswordStore.isSavedPasswordOutdated = true
+            Logger.unlock.error("saved password does not match the login password, set it again in Settings → Password")
             return
         }
         typeText(password)
