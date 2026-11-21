@@ -112,3 +112,55 @@ func scanDecisionRejectsPhotoWithoutBlink() {
     }
     #expect(!scanDecision.isPassed)
 }
+
+@Test("a real face on consecutive anti-spoof frames passes without a blink")
+func scanDecisionPassesOnAntiSpoofWithoutBlink() {
+    var scanDecision: ScanDecision = ScanDecision()
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    for _ in 1...scanDecision.requiredConsecutiveRealFrames {
+        scanDecision.recordAntiSpoofScore(0.995)
+    }
+    #expect(scanDecision.isPassed)
+}
+
+@Test("anti-spoof frames before the face matches do not count")
+func scanDecisionIgnoresAntiSpoofBeforeMatch() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // หน้าจริงของคนอื่นผ่าน anti-spoof ได้ แต่ต้องเป็นหน้าเดียวกับที่ match
+    for _ in 1...scanDecision.requiredConsecutiveRealFrames {
+        scanDecision.recordAntiSpoofScore(0.995)
+    }
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    #expect(!scanDecision.isPassed)
+}
+
+@Test("one low anti-spoof frame restarts the count")
+func scanDecisionResetsAntiSpoofRun() {
+    var scanDecision: ScanDecision = ScanDecision()
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    let almostEnoughFrames: Int = scanDecision.requiredConsecutiveRealFrames - 1
+    for _ in 1...almostEnoughFrames {
+        scanDecision.recordAntiSpoofScore(0.995)
+    }
+    scanDecision.recordAntiSpoofScore(0.5)
+    #expect(scanDecision.consecutiveRealFrameCount == 0)
+    for _ in 1...almostEnoughFrames {
+        scanDecision.recordAntiSpoofScore(0.995)
+    }
+    #expect(!scanDecision.isPassed)
+}
+
+@Test("a matched face on a screen never passes anti-spoof")
+func scanDecisionRejectsScreenSpoof() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // iPad ใกล้ สว่าง ห้องมืด: สูงสุด 0.616 ในทุกเฟรมที่วัด (คะแนน match สูงเหมือนหน้าจริง)
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    for _ in 1...100 {
+        scanDecision.recordAntiSpoofScore(0.616)
+    }
+    #expect(!scanDecision.isPassed)
+}
