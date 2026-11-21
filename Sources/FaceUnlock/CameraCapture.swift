@@ -63,4 +63,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             self.faceAnalyzer.faceEmbeddingModel = faceEmbeddingModel
         }
     }
+
+    // ส่งให้ครั้งเดียวบน frameQueue เหมือน FaceNet (VNCoreMLModel ไม่ Sendable, main ไม่แตะอีก)
+    func setAntiSpoofModels(_ antiSpoofModels: [AntiSpoofModel]) {
+        frameQueue.async {
+            self.faceAnalyzer.antiSpoofModels = antiSpoofModels
+        }
+    }
 }

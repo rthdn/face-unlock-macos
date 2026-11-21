@@ -164,3 +164,44 @@ func scanDecisionRejectsScreenSpoof() {
     }
     #expect(!scanDecision.isPassed)
 }
+
+@Test("anti-spoof crop grows the face box around its center")
+func antiSpoofCropGrowsAroundCenter() {
+    // หน้าอยู่กลางภาพ ขยาย ×2 แล้วยังอยู่ในภาพ: จุดกลางเดิม ขนาด ×2
+    let cropRect: CGRect = AntiSpoofModel.cropRect(
+        faceBox: CGRect(x: 400, y: 300, width: 100, height: 100),
+        imageSize: CGSize(width: 1000, height: 1000),
+        cropScale: 2
+    )
+    #expect(abs(cropRect.midX - 450) < 0.0001)
+    #expect(abs(cropRect.midY - 350) < 0.0001)
+    #expect(abs(cropRect.width - 200) < 0.0001)
+    #expect(abs(cropRect.height - 200) < 0.0001)
+}
+
+@Test("anti-spoof crop is shifted inside the image instead of padded")
+func antiSpoofCropShiftsInside() {
+    // หน้าชิดซ้ายล่าง: กรอบที่ขยายแล้วล้นขอบ ต้องเลื่อนเข้ามา ขนาดเท่าเดิม
+    let cropRect: CGRect = AntiSpoofModel.cropRect(
+        faceBox: CGRect(x: 0, y: 0, width: 100, height: 100),
+        imageSize: CGSize(width: 1000, height: 1000),
+        cropScale: 4
+    )
+    #expect(cropRect.minX == 0)
+    #expect(cropRect.minY == 0)
+    #expect(abs(cropRect.width - 400) < 0.0001)
+    #expect(abs(cropRect.height - 400) < 0.0001)
+}
+
+@Test("anti-spoof crop scale is limited by the image size")
+func antiSpoofCropLimitedByImage() {
+    // ×4 ของหน้าสูง 500 ใหญ่กว่าภาพสูง 1000: scale ถูกลดเหลือ (1000 − 1) / 500
+    let cropRect: CGRect = AntiSpoofModel.cropRect(
+        faceBox: CGRect(x: 600, y: 250, width: 400, height: 500),
+        imageSize: CGSize(width: 2000, height: 1000),
+        cropScale: 4
+    )
+    #expect(abs(cropRect.height - 999) < 0.0001)
+    #expect(cropRect.minY >= 0)
+    #expect(cropRect.maxY <= 999.0001)
+}

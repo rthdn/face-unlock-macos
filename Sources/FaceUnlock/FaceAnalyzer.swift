@@ -21,6 +21,12 @@ final class FaceAnalyzer {
 
     var faceEmbeddingModel: VNCoreMLModel?
 
+    // ว่าง = ยังไม่ได้ copy โมเดล anti-spoof มาไว้ หรือโหลดไม่สำเร็จ: ข้ามไป ใช้การกะพริบอย่างเดียว
+    var antiSpoofModels: [AntiSpoofModel] = []
+
+    /// ความน่าจะเป็นว่าเป็นหน้าจริง (เฉลี่ยจาก 2 โมเดล) ส่งทุกเฟรมที่เจอหน้า
+    var onAntiSpoofScore: (@Sendable (Float) -> Void)?
+
     var analyzedFrameCount: Int = 0
 
     func analyze(sampleBuffer: CMSampleBuffer) {
@@ -71,6 +77,15 @@ final class FaceAnalyzer {
                 areEyesClosed = false
             }
 
+            // anti-spoof ทุกเฟรม: โมเดลเล็กมาก (80×80) และ ScanDecision ต้องการผลติดกันหลายเฟรม
+            if !antiSpoofModels.isEmpty, let realProbability: Float = antiSpoofRealProbability(
+                requestHandler: requestHandler,
+                faceBox: faceObservation.boundingBox,
+                imageSize: imageSize
+            ) {
+                onAntiSpoofScore?(realProbability)
+            }
+
             // โมเดล embedding หนักกว่าการหาจุดบนหน้ามาก จึงรันแค่ทุก 10 เฟรม (~3 ครั้ง/วินาที)
             // ตรรกะกะพริบข้างบนยังทำงานทุกเฟรม
             // ข้ามเฟรมที่ตาปิด (embedding ต่างจากตอนลืมตา) และเฟรมที่หน้าเกินขอบภาพ
@@ -106,6 +121,58 @@ final class FaceAnalyzer {
             Logger.camera.error("vision request failed: \(error.localizedDescription, privacy: .public)")
             return
         }
+    }
+
+    /// รัน 2 โมเดล anti-spoof บนภาพที่ crop รอบหน้า (×2.7 และ ×4.0) แล้วเฉลี่ยความน่าจะเป็นว่าเป็นหน้าจริง
+    ///
+    /// crop ด้วย `regionOfInterest` (พิกัด normalized แบบ Vision) + `.scaleFill` (ย่อเป็น 80×80 ไม่รักษาสัดส่วน
+    /// เหมือน cv2.resize ของต้นฉบับ). Vision แปลงสีเป็น BGR ให้เองตามที่โมเดลประกาศไว้
+    func antiSpoofRealProbability(
+        requestHandler: VNImageRequestHandler,
+        faceBox normalizedFaceBox: CGRect,
+        imageSize: CGSize
+    ) -> Float? {
+        let faceBoxInPixels: CGRect = VNImageRectForNormalizedRect(
+            normalizedFaceBox, Int(imageSize.width), Int(imageSize.height))
+        var requests: [VNCoreMLRequest] = []
+        for antiSpoofModel in antiSpoofModels {
+            let cropInPixels: CGRect = AntiSpoofModel.cropRect(
+                faceBox: faceBoxInPixels,
+                imageSize: imageSize,
+                cropScale: antiSpoofModel.cropScale
+            )
+            let normalizedCrop: CGRect = VNNormalizedRectForImageRect(
+                cropInPixels, Int(imageSize.width), Int(imageSize.height))
+            // กันค่าทศนิยมเกินขอบนิดเดียว (Vision error 14 ถ้า regionOfInterest ไม่อยู่ใน 0–1)
+            let clampedCrop: CGRect = normalizedCrop.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !clampedCrop.isEmpty else {
+                return nil
+            }
+            let request: VNCoreMLRequest = VNCoreMLRequest(model: antiSpoofModel.visionModel)
+            request.regionOfInterest = clampedCrop
+            request.imageCropAndScaleOption = .scaleFill
+            requests.append(request)
+        }
+        do {
+            try requestHandler.perform(requests)
+        } catch {
+            Logger.camera.error("anti-spoof request failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        var summedRealProbability: Float = 0
+        for request in requests {
+            guard
+                let featureObservations: [VNCoreMLFeatureValueObservation] =
+                    request.results as? [VNCoreMLFeatureValueObservation],
+                let probabilities: MLMultiArray = featureObservations.first?.featureValue.multiArrayValue,
+                probabilities.count >= 2
+            else {
+                return nil
+            }
+            // output เป็น Float16: อ่านผ่าน subscript (MLShapedArray<Float> จะ crash แบบเดียวกับ FaceNet)
+            summedRealProbability += probabilities[1].floatValue
+        }
+        return summedRealProbability / Float(requests.count)
     }
 
     /// EAR แบบกล่องครอบ: (y สูงสุด − y ต่ำสุด) ÷ (x สูงสุด − x ต่ำสุด)

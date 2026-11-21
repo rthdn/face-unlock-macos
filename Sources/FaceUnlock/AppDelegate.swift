@@ -88,6 +88,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }
+        cameraCapture.faceAnalyzer.onAntiSpoofScore = { [weak self] realProbability in
+            Task { @MainActor in
+                guard let self: AppDelegate else { return }
+                // นับเฉพาะตอนสแกน (ตอน enroll ไม่เกี่ยว)
+                if self.isScanning {
+                    self.scanDecision.recordAntiSpoofScore(realProbability)
+                    self.evaluateScanResult()
+                }
+            }
+        }
         cameraCapture.faceAnalyzer.onFaceEmbedding = { [weak self] faceEmbedding in
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
@@ -136,6 +146,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } catch {
                 Logger.app.error(
                     "model load failed: \(error.localizedDescription, privacy: .public)")
+            }
+            // ไม่มีโมเดล anti-spoof ก็ยังปลดล็อกได้ด้วยการกะพริบตา จึงแยก do/catch จาก FaceNet
+            do {
+                let antiSpoofModels: [AntiSpoofModel] = try await AntiSpoofModel.loadAll()
+                self.cameraCapture.setAntiSpoofModels(antiSpoofModels)
+            } catch {
+                Logger.app.error(
+                    "anti-spoof model load failed, blink only: \(error.localizedDescription, privacy: .public)")
             }
         }
         cameraCapture.configure()
@@ -294,7 +312,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func evaluateScanResult() {
         if scanDecision.isPassed {
-            Logger.scan.notice("PASS")
+            // บอกว่าผ่านด่าน liveness ทางไหน (ไว้ดูว่า anti-spoof ทำงานจริงไหม)
+            let livenessPath: String = scanDecision.hasBlinkedWhileMatched ? "blink" : "anti-spoof"
+            Logger.scan.notice("PASS (\(livenessPath, privacy: .public))")
             finishScan()
             ScreenUnlocker.unlockScreen()
         }
