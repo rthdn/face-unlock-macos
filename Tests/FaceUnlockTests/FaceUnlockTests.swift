@@ -205,3 +205,57 @@ func antiSpoofCropLimitedByImage() {
     #expect(cropRect.minY >= 0)
     #expect(cropRect.maxY <= 999.0001)
 }
+
+@Test("a blink is vetoed when recent anti-spoof scores are clearly fake")
+func scanDecisionVetoesBlinkOnFakeScores() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // วิดีโอเจ้าของที่กะพริบบนจอ: หน้าตรง กะพริบได้ แต่ anti-spoof ≤ 0.05 ทุกเฟรม
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    for _ in 1...scanDecision.antiSpoofVetoWindowSize {
+        scanDecision.recordAntiSpoofScore(0.05)
+    }
+    scanDecision.recordBlink()
+    #expect(!scanDecision.isPassed)
+}
+
+@Test("a blink still passes when anti-spoof is real but below the anti-spoof pass threshold")
+func scanDecisionKeepsBlinkOnRealScores() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // หน้าจริงย้อนแสง: anti-spoof ไม่ถึง 0.99 ติดกัน แต่ค่ากลาง ~0.9 → กะพริบยังใช้ได้
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    for _ in 1...scanDecision.antiSpoofVetoWindowSize {
+        scanDecision.recordAntiSpoofScore(0.9)
+    }
+    scanDecision.recordBlink()
+    #expect(scanDecision.isPassed)
+}
+
+@Test("a few very low frames among real ones do not veto the blink")
+func scanDecisionUsesMedianForVeto() {
+    var scanDecision: ScanDecision = ScanDecision()
+    // หน้าจริงย้อนแสงมีบางเฟรมตกถึง 0.03: ใช้ค่ากลาง ไม่ใช่ค่าต่ำสุด
+    scanDecision.recordMatchScore(0.9)
+    scanDecision.recordMatchScore(0.9)
+    for frameIndex in 1...scanDecision.antiSpoofVetoWindowSize {
+        scanDecision.recordAntiSpoofScore(frameIndex % 3 == 0 ? 0.03 : 0.95)
+    }
+    #expect(!scanDecision.isRecentAntiSpoofClearlyFake)
+    scanDecision.recordBlink()
+    #expect(scanDecision.isPassed)
+}
+
+@Test("only the most recent anti-spoof scores count for the veto")
+func scanDecisionVetoWindowForgetsOldScores() {
+    var scanDecision: ScanDecision = ScanDecision()
+    for _ in 1...scanDecision.antiSpoofVetoWindowSize {
+        scanDecision.recordAntiSpoofScore(0.05)
+    }
+    #expect(scanDecision.isRecentAntiSpoofClearlyFake)
+    for _ in 1...scanDecision.antiSpoofVetoWindowSize {
+        scanDecision.recordAntiSpoofScore(0.95)
+    }
+    #expect(!scanDecision.isRecentAntiSpoofClearlyFake)
+    #expect(scanDecision.recentAntiSpoofScores.count == scanDecision.antiSpoofVetoWindowSize)
+}

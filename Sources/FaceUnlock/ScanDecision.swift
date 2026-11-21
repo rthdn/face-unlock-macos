@@ -2,6 +2,7 @@
 ///
 /// ผ่าน = หน้าตรง (match ติดกัน) และผ่านด่าน liveness อย่างใดอย่างหนึ่ง ระหว่างที่หน้ายัง match อยู่:
 /// กะพริบตา หรือ anti-spoofing (Minivision) ได้คะแนนหน้าจริงสูงติดกันหลายเฟรม
+/// การกะพริบไม่นับ ถ้า anti-spoof ช่วงล่าสุดบอกชัดว่าเป็นของปลอม (กันวิดีโอเจ้าของที่กะพริบบนจอ)
 ///
 /// รู้แค่คะแนนความคล้าย การกะพริบ และคะแนน anti-spoof ไม่รู้จักกล้อง หน้าจอ หรือ Keychain จึงทดสอบแยกได้
 /// เริ่มสแกนใหม่ให้สร้างค่าใหม่ (`ScanDecision()`) แทนการล้างทีละ property
@@ -21,6 +22,17 @@ struct ScanDecision {
     // ค่านี้ขึ้นกับว่าแอปรันโมเดลถี่แค่ไหน (10 ครั้ง ≈ 0.5 วิ ถ้ารันทุกเฟรมที่ ~20 fps)
     let requiredConsecutiveRealFrames: Int = 10
 
+    // veto การกะพริบ: ค่ากลางของคะแนน anti-spoof ล่าสุดต่ำกว่านี้ = ของปลอมชัดเจน ไม่นับการกะพริบ
+    // ค่ากลางที่วัดได้: หน้าจริงในแอป 0.990–1.000, หน้าจริงย้อนแสง (Python, แย่สุด) 0.90,
+    // iPad รูปนิ่งในแอป 0.19, iPad วิดีโอ (Python) ≤ 0.005 → 0.5 ห่างจากทั้งสองฝั่ง
+    let antiSpoofVetoMedian: Float = 0.5
+
+    // ใช้ค่ากลางของหลายเฟรม ไม่ใช่เฟรมเดียว: หน้าจริงย้อนแสงมีบางเฟรมตกถึง 0.03
+    let antiSpoofVetoWindowSize: Int = 15
+
+    // มีคะแนนน้อยกว่านี้ = ยังไม่มีหลักฐานพอ (หรือไม่มีโมเดล anti-spoof) → ไม่ veto การกะพริบทำงานเหมือนเดิม
+    let antiSpoofVetoMinimumFrames: Int = 5
+
     // ต้องผ่านเกณฑ์ติดกัน กันค่าที่พุ่งขึ้นครั้งเดียวจากเฟรมแปลกๆ
     let requiredConsecutiveMatches: Int = 2
 
@@ -37,6 +49,19 @@ struct ScanDecision {
     private(set) var consecutiveRealFrameCount: Int = 0
 
     private(set) var hasPassedAntiSpoofWhileMatched: Bool = false
+
+    // คะแนน anti-spoof ล่าสุด (ไม่เกิน antiSpoofVetoWindowSize ตัว) ทุกเฟรมที่เจอหน้า ไม่ว่าจะ match หรือไม่
+    private(set) var recentAntiSpoofScores: [Float] = []
+
+    /// anti-spoof ช่วงล่าสุดบอกชัดว่าเป็นของปลอม
+    var isRecentAntiSpoofClearlyFake: Bool {
+        guard recentAntiSpoofScores.count >= antiSpoofVetoMinimumFrames else {
+            return false
+        }
+        let sortedScores: [Float] = recentAntiSpoofScores.sorted()
+        let medianScore: Float = sortedScores[sortedScores.count / 2]
+        return medianScore < antiSpoofVetoMedian
+    }
 
     var isPassed: Bool {
         return hasMatchedDuringScan && (hasBlinkedWhileMatched || hasPassedAntiSpoofWhileMatched)
@@ -58,13 +83,17 @@ struct ScanDecision {
     }
 
     mutating func recordBlink() {
-        if isLatestEmbeddingMatched {
+        if isLatestEmbeddingMatched && !isRecentAntiSpoofClearlyFake {
             hasBlinkedWhileMatched = true
         }
     }
 
     /// นับเฉพาะตอนหน้าล่าสุด match (หน้าที่ผ่านด่านนี้ต้องเป็นหน้าเดียวกับที่ match) และต้องติดกัน
     mutating func recordAntiSpoofScore(_ realProbability: Float) {
+        recentAntiSpoofScores.append(realProbability)
+        if recentAntiSpoofScores.count > antiSpoofVetoWindowSize {
+            recentAntiSpoofScores.removeFirst()
+        }
         if isLatestEmbeddingMatched && realProbability > antiSpoofThreshold {
             consecutiveRealFrameCount += 1
             if consecutiveRealFrameCount >= requiredConsecutiveRealFrames {
