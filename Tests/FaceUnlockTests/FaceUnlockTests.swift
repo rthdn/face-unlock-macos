@@ -259,3 +259,133 @@ func scanDecisionVetoWindowForgetsOldScores() {
     #expect(!scanDecision.isRecentAntiSpoofClearlyFake)
     #expect(scanDecision.recentAntiSpoofScores.count == scanDecision.antiSpoofVetoWindowSize)
 }
+
+@Test("the first samples set the neutral pose from their median")
+func enrollmentCoverageNeutralPose() {
+    var coverage: EnrollmentCoverage = EnrollmentCoverage()
+    // กล้องอยู่เหนือจอ: มองตรงได้ pitch ~−17°
+    for (yaw, pitch) in [(1.0, -17.0), (0.0, -16.0), (2.0, -18.0), (1.0, -17.0)] {
+        coverage.record(embedding: [1, 0], yawDegrees: yaw, pitchDegrees: pitch)
+    }
+    #expect(coverage.frontalEmbeddings.count == coverage.frontalSampleCount)
+    #expect(coverage.neutralYawDegrees == 1)
+    #expect(coverage.neutralPitchDegrees == -17)
+    #expect(coverage.coveredSectors.isEmpty)
+}
+
+@Test("a head turn is measured from the neutral pose, not from zero")
+func enrollmentCoverageUsesNeutralPose() {
+    var coverage: EnrollmentCoverage = EnrollmentCoverage()
+    for _ in 1...coverage.frontalSampleCount {
+        coverage.record(embedding: [1, 0], yawDegrees: 0, pitchDegrees: -17)
+    }
+    // pitch −17 คือท่าปกติ ไม่ใช่การก้ม
+    // (#expect เรียกฟังก์ชัน mutating ข้างในไม่ได้ ต้องเก็บผลไว้ก่อน)
+    let isNeutralRecorded: Bool = coverage.record(embedding: [0, 1], yawDegrees: 0, pitchDegrees: -17)
+    #expect(!isNeutralRecorded)
+    // เงยขึ้น 10° จากท่าปกติ → ทิศด้านบน (90°)
+    let isUpRecorded: Bool = coverage.record(embedding: [0, 1], yawDegrees: 0, pitchDegrees: -7)
+    #expect(isUpRecorded)
+    #expect(coverage.coveredSectors == [3])
+}
+
+@Test("each direction keeps only its first embedding")
+func enrollmentCoverageOnePerSector() {
+    var coverage: EnrollmentCoverage = EnrollmentCoverage()
+    for _ in 1...coverage.frontalSampleCount {
+        coverage.record(embedding: [1, 0], yawDegrees: 0, pitchDegrees: 0)
+    }
+    let isFirstRecorded: Bool = coverage.record(embedding: [0, 1], yawDegrees: 20, pitchDegrees: 0)
+    let isSecondRecorded: Bool = coverage.record(embedding: [0, 2], yawDegrees: 25, pitchDegrees: 0)
+    #expect(isFirstRecorded)
+    #expect(!isSecondRecorded)
+    #expect(coverage.allEmbeddings.count == coverage.frontalSampleCount + 1)
+}
+
+@Test("enrollment is complete only when every direction is covered")
+func enrollmentCoverageCompletesOnFullCircle() {
+    var coverage: EnrollmentCoverage = EnrollmentCoverage()
+    for _ in 1...coverage.frontalSampleCount {
+        coverage.record(embedding: [1, 0], yawDegrees: 0, pitchDegrees: 0)
+    }
+    // หันเป็นวงกลม: ทิศละครั้ง กลางของแต่ละทิศ (15°, 45°, …) ไกลกว่าเกณฑ์ 2 เท่า
+    for sector in 0..<coverage.sectorCount {
+        #expect(!coverage.isComplete)
+        let angleRadians: Double = (Double(sector) * 30 + 15) * .pi / 180
+        coverage.record(
+            embedding: [Float(sector), 1],
+            yawDegrees: 2 * coverage.yawThresholdDegrees * cos(angleRadians),
+            pitchDegrees: 2 * coverage.pitchThresholdDegrees * sin(angleRadians)
+        )
+    }
+    #expect(coverage.isComplete)
+    #expect(coverage.allEmbeddings.count == coverage.frontalSampleCount + coverage.sectorCount)
+}
+
+@Test("ring ticks map to every direction exactly once around the circle")
+func enrollmentCoverageTicksCoverAllSectors() {
+    let coverage: EnrollmentCoverage = EnrollmentCoverage()
+    var ticksPerSector: [Int: Int] = [:]
+    for tickIndex in 0..<60 {
+        ticksPerSector[coverage.sector(forTickIndex: tickIndex, tickCount: 60), default: 0] += 1
+    }
+    #expect(ticksPerSector.count == coverage.sectorCount)
+    #expect(ticksPerSector.values.allSatisfy { tickCount in tickCount == 5 })
+    // ขีดบนสุดคือทิศเงย (มุม 90° อยู่ตรงรอยต่อของทิศ 2 กับ 3)
+    let topTickSector: Int = coverage.sector(forTickIndex: 0, tickCount: 60)
+    #expect(topTickSector == 2 || topTickSector == 3)
+}
+
+/// หน้าตรงครบ แล้วหันไปทุกทิศ ยกเว้น `skippedSectors`
+func coverageMissing(_ skippedSectors: Set<Int>) -> EnrollmentCoverage {
+    var coverage: EnrollmentCoverage = EnrollmentCoverage()
+    for _ in 1...coverage.frontalSampleCount {
+        coverage.record(embedding: [1, 0], yawDegrees: 0, pitchDegrees: 0)
+    }
+    for sector in 0..<coverage.sectorCount where !skippedSectors.contains(sector) {
+        let angleRadians: Double = (Double(sector) * 30 + 15) * .pi / 180
+        coverage.record(
+            embedding: [Float(sector), 1],
+            yawDegrees: 2 * coverage.yawThresholdDegrees * cos(angleRadians),
+            pitchDegrees: 2 * coverage.pitchThresholdDegrees * sin(angleRadians)
+        )
+    }
+    return coverage
+}
+
+@Test("the instruction asks to look straight until the neutral pose is known")
+func enrollmentInstructionLookStraightFirst() {
+    var coverage: EnrollmentCoverage = EnrollmentCoverage()
+    #expect(coverage.instruction == EnrollmentCoverage.lookStraightInstruction)
+    for _ in 1...coverage.frontalSampleCount {
+        coverage.record(embedding: [1, 0], yawDegrees: 0, pitchDegrees: 0)
+    }
+    #expect(coverage.instruction == EnrollmentCoverage.circleInstruction)
+}
+
+@Test("the instruction names the direction when only the top is missing")
+func enrollmentInstructionNamesMissingTop() {
+    // ทิศ 2 กับ 3 คือ 60–120° รอบด้านบน (การกลับซ้ายขวาไม่เปลี่ยนด้านบน)
+    let coverage: EnrollmentCoverage = coverageMissing([2, 3])
+    #expect(coverage.instruction == "Tilt your head up")
+}
+
+@Test("the instruction follows the ring side, mirrored like the preview")
+func enrollmentInstructionFollowsRingSide() {
+    let fullCoverage: EnrollmentCoverage = coverageMissing([])
+    // ทิศที่แสดงอยู่ฝั่งขวาของวง (มุมบนวงใกล้ 0°) ไม่ว่า mirrorsYaw จะเป็นค่าไหน
+    let rightSideSectors: Set<Int> = Set(
+        (0..<fullCoverage.sectorCount).filter { sector in
+            let ringAngle: Double = fullCoverage.ringAngleDegrees(forSector: sector)
+            return ringAngle < 30 || ringAngle > 330
+        })
+    #expect(rightSideSectors.count == 2)
+    #expect(coverageMissing(rightSideSectors).instruction == "Turn your head to the right")
+}
+
+@Test("the instruction stays generic when many or opposite directions are missing")
+func enrollmentInstructionGenericWhenSpread() {
+    #expect(coverageMissing([0, 1, 2, 3, 4]).instruction == EnrollmentCoverage.circleInstruction)
+    // ซ้ายกับขวาตรงข้ามกัน: ไม่มีทิศเดียวให้บอก
+    #expect(coverageMissing([0, 6]).instruction == EnrollmentCoverage.circleInstruction)
+}

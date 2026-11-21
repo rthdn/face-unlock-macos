@@ -20,7 +20,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     var isEnrolling: Bool = false
 
-    var enrollmentEmbeddings: [[Float]] = []
+    // enroll แบบ iPhone: เก็บ embedding ตามทิศที่หันหัว จนครบรอบวง
+    var enrollmentCoverage: EnrollmentCoverage = EnrollmentCoverage()
 
     var enrolledFaceProfile: FaceProfile?
 
@@ -61,6 +62,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         "profile load failed: \(error.localizedDescription, privacy: .public)")
                     self.enrolledFaceProfile = nil
                 }
+                self.cameraCapture.setEmbeddingFrameInterval(10)
                 self.cameraCapture.start()
                 self.scanTimeoutTask = Task { [weak self] in
                     do {
@@ -98,9 +100,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }
-        cameraCapture.faceAnalyzer.onFaceEmbedding = { [weak self] faceEmbedding in
+        cameraCapture.faceAnalyzer.onFaceSample = { [weak self] faceSample in
             Task { @MainActor in
                 guard let self: AppDelegate else { return }
+                let faceEmbedding: [Float] = faceSample.embedding
                 if self.isScanning {
                     guard let enrolledFaceProfile: FaceProfile = self.enrolledFaceProfile else {
                         return
@@ -113,18 +116,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if !self.isEnrolling {
                     return
                 }
-                self.enrollmentEmbeddings.append(faceEmbedding)
-                self.enrollmentProgress.collectedCount = self.enrollmentEmbeddings.count
-                Logger.enrollment.info(
-                    "enrolled \(self.enrollmentEmbeddings.count)/\(self.enrollmentProgress.requiredCount)"
+                // ไม่มีมุมหัว (Vision ไม่ให้) ใช้ไม่ได้: ไม่รู้ว่าเป็นทิศไหน
+                guard let yawDegrees: Double = faceSample.yawDegrees,
+                    let pitchDegrees: Double = faceSample.pitchDegrees
+                else {
+                    return
+                }
+                let isRecorded: Bool = self.enrollmentCoverage.record(
+                    embedding: faceEmbedding,
+                    yawDegrees: yawDegrees,
+                    pitchDegrees: pitchDegrees
                 )
-                if self.enrollmentEmbeddings.count == self.enrollmentProgress.requiredCount {
+                if !isRecorded {
+                    return
+                }
+                self.enrollmentProgress.coveredSectors = self.enrollmentCoverage.coveredSectors
+                self.enrollmentProgress.instruction = self.enrollmentCoverage.instruction
+                Logger.enrollment.info(
+                    "enrolled \(self.enrollmentCoverage.coveredSectors.count)/\(self.enrollmentCoverage.sectorCount) directions"
+                )
+                if self.enrollmentCoverage.isComplete {
                     self.cameraCapture.stop()
                     self.isEnrolling = false
                     let faceProfile: FaceProfile = FaceProfile(
                         modelName: FaceEmbeddingModel.modelName,
                         createdAt: Date(),
-                        embeddings: self.enrollmentEmbeddings
+                        embeddings: self.enrollmentCoverage.allEmbeddings
                     )
                     do {
                         try FaceProfileStore.save(faceProfile)
@@ -135,7 +152,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                             "enrollment save failed: \(error.localizedDescription, privacy: .public)"
                         )
                     }
-                    self.enrollmentEmbeddings.removeAll()
+                    self.enrollmentCoverage = EnrollmentCoverage()
+                    self.cameraCapture.setEmbeddingFrameInterval(10)
                 }
             }
         }
@@ -328,11 +346,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if isEnrolling {
             cameraCapture.stop()
             isEnrolling = false
-            enrollmentEmbeddings.removeAll()
+            enrollmentCoverage = EnrollmentCoverage()
+            cameraCapture.setEmbeddingFrameInterval(10)
             Logger.enrollment.notice("enrollment cancelled")
         }
         // กลับหน้าแนะนำเสมอ (รวมกรณีกด Done หลังครบ)
-        enrollmentProgress.collectedCount = 0
+        enrollmentProgress.coveredSectors = []
         enrollmentProgress.stage = .intro
     }
 
@@ -350,18 +369,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// ปุ่ม Get Started: เปิดกล้องและเริ่มเก็บ embedding
-    /// stage เป็น .finished ตอน save สำเร็จใน onFaceEmbedding เท่านั้น ไม่ใช่ที่นี่
+    /// stage เป็น .finished ตอน save สำเร็จใน onFaceSample เท่านั้น ไม่ใช่ที่นี่
     func beginEnrollmentCapture() {
         if isScanning || isEnrolling {
             Logger.enrollment.notice("enrollment skipped: already scanning or enrolling")
             return
         }
         isEnrolling = true
-        enrollmentEmbeddings.removeAll()
-        enrollmentProgress.collectedCount = 0
+        enrollmentCoverage = EnrollmentCoverage()
+        enrollmentProgress.coveredSectors = []
+        enrollmentProgress.instruction = enrollmentCoverage.instruction
         enrollmentProgress.stage = .scanning
+        // ถี่ขึ้นตอน enroll: เก็บแต่ละมุมทันตอนหันหัว
+        cameraCapture.setEmbeddingFrameInterval(3)
         cameraCapture.start()
-        Logger.enrollment.notice("enrolling: look at the camera and slowly turn your head")
+        Logger.enrollment.notice("enrolling: look straight at the camera, then move your head in a circle")
     }
 
     @objc

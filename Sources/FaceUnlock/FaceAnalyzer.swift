@@ -2,7 +2,14 @@ import CoreML
 import OSLog
 import Vision
 
-/// วิเคราะห์เฟรมจากกล้องด้วย Vision: หาใบหน้า จุดรอบตา และจับการกะพริบ
+/// embedding หนึ่งตัวพร้อมมุมหัวตอนที่ได้มา (องศา, nil ถ้า Vision ไม่ให้มุม)
+struct FaceSample: Sendable {
+    let embedding: [Float]
+    let yawDegrees: Double?
+    let pitchDegrees: Double?
+}
+
+/// วิเคราะห์เฟรมจากกล้องด้วย Vision: หาใบหน้า มุมหัว จุดรอบตา และจับการกะพริบ
 ///
 /// ถูกเรียกจาก `CameraCapture` บน `frameQueue` เท่านั้น
 /// `var` ทุกตัวในคลาสนี้จึงต้องถูกแตะบน `frameQueue` อย่างเดียว (ตามกฎของ `CameraCapture`)
@@ -17,7 +24,10 @@ final class FaceAnalyzer {
 
     var onBlink: (@Sendable () -> Void)?
 
-    var onFaceEmbedding: (@Sendable ([Float]) -> Void)?
+    var onFaceSample: (@Sendable (FaceSample) -> Void)?
+
+    // ปกติทุก 10 เฟรม (~3/วิ); ตอน enroll ถี่ขึ้น จะได้เก็บแต่ละมุมทันตอนหันหัว
+    var embeddingFrameInterval: Int = 10
 
     var faceEmbeddingModel: VNCoreMLModel?
 
@@ -44,6 +54,10 @@ final class FaceAnalyzer {
             height: pixelBufferHeight
         )
 
+        // revision 3 ให้มุมหัว (yaw / pitch) ส่วน landmarks request ไม่ให้ (yaw = 0, pitch = nil)
+        // หาหน้าครั้งเดียว แล้วส่งให้ landmarks ใช้ต่อผ่าน inputFaceObservations
+        let faceRectanglesRequest: VNDetectFaceRectanglesRequest = VNDetectFaceRectanglesRequest()
+        faceRectanglesRequest.revision = VNDetectFaceRectanglesRequestRevision3
         let faceLandmarksRequest: VNDetectFaceLandmarksRequest = VNDetectFaceLandmarksRequest()
 
         let requestHandler: VNImageRequestHandler = VNImageRequestHandler(
@@ -53,6 +67,11 @@ final class FaceAnalyzer {
         )
 
         do {
+            try requestHandler.perform([faceRectanglesRequest])
+            guard let faceRectangleObservation: VNFaceObservation = faceRectanglesRequest.results?.first else {
+                return
+            }
+            faceLandmarksRequest.inputFaceObservations = [faceRectangleObservation]
             try requestHandler.perform([faceLandmarksRequest])
             let faceObservations: [VNFaceObservation] = faceLandmarksRequest.results ?? []
 
@@ -86,12 +105,12 @@ final class FaceAnalyzer {
                 onAntiSpoofScore?(realProbability)
             }
 
-            // โมเดล embedding หนักกว่าการหาจุดบนหน้ามาก จึงรันแค่ทุก 10 เฟรม (~3 ครั้ง/วินาที)
+            // โมเดล embedding หนักกว่าการหาจุดบนหน้ามาก จึงรันแค่ทุก embeddingFrameInterval เฟรม
             // ตรรกะกะพริบข้างบนยังทำงานทุกเฟรม
             // ข้ามเฟรมที่ตาปิด (embedding ต่างจากตอนลืมตา) และเฟรมที่หน้าเกินขอบภาพ
             // (Vision จะ error "region of interest is not within the normalized bounds" และหน้าที่ถูกตัดได้ embedding ที่ไม่ดี)
             let wholeImageBounds: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
-            guard analyzedFrameCount % 10 == 0,
+            guard analyzedFrameCount % embeddingFrameInterval == 0,
                 !areEyesClosed,
                 wholeImageBounds.contains(faceObservation.boundingBox),
                 let faceEmbeddingModel: VNCoreMLModel = faceEmbeddingModel
@@ -116,7 +135,13 @@ final class FaceAnalyzer {
             let faceEmbedding: [Float] = (0..<embeddingMultiArray.count).map { valueIndex in
                 embeddingMultiArray[valueIndex].floatValue
             }
-            onFaceEmbedding?(faceEmbedding)
+            // มุมหัวมาจากผลของ revision 3 (radian → องศา)
+            let faceSample: FaceSample = FaceSample(
+                embedding: faceEmbedding,
+                yawDegrees: faceRectangleObservation.yaw.map { yaw in yaw.doubleValue * 180 / .pi },
+                pitchDegrees: faceRectangleObservation.pitch.map { pitch in pitch.doubleValue * 180 / .pi }
+            )
+            onFaceSample?(faceSample)
         } catch {
             Logger.camera.error("vision request failed: \(error.localizedDescription, privacy: .public)")
             return

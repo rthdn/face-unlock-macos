@@ -64,6 +64,12 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
     }
 
+    func setEmbeddingFrameInterval(_ frameInterval: Int) {
+        frameQueue.async {
+            self.faceAnalyzer.embeddingFrameInterval = frameInterval
+        }
+    }
+
     // ส่งให้ครั้งเดียวบน frameQueue เหมือน FaceNet (VNCoreMLModel ไม่ Sendable, main ไม่แตะอีก)
     func setAntiSpoofModels(_ antiSpoofModels: [AntiSpoofModel]) {
         frameQueue.async {

@@ -13,14 +13,11 @@ enum EnrollmentStage {
 @Observable
 @MainActor
 final class EnrollmentProgress {
-    var collectedCount: Int = 0
-    let requiredCount: Int = 20
+    // ทิศที่หันไปเก็บแล้ว (0 … 11 ตาม EnrollmentCoverage) ขีดของทิศเหล่านี้เป็นสีเขียว
+    var coveredSectors: Set<Int> = []
+    // ข้อความระหว่างสแกน (มองตรง / หันเป็นวง / ทิศที่ยังขาด) จาก EnrollmentCoverage.instruction
+    var instruction: String = EnrollmentCoverage.lookStraightInstruction
     var stage: EnrollmentStage = .intro
-
-    /// 0.0–1.0 สำหรับวงแหวนความคืบหน้า
-    var progressFraction: Double {
-        return Double(collectedCount) / Double(requiredCount)
-    }
 }
 
 struct EnrollmentView: View {
@@ -49,13 +46,7 @@ struct EnrollmentView: View {
                         .clipShape(Circle())
                 }
 
-                TickProgressRing(progressFraction: progress.progressFraction)
-            }
-
-            if progress.stage != .intro {
-                Text("\(progress.collectedCount)/\(progress.requiredCount)")
-                    .font(.title)
-                    .monospacedDigit()
+                TickProgressRing(coveredSectors: progress.coveredSectors)
             }
 
             switch progress.stage {
@@ -64,7 +55,7 @@ struct EnrollmentView: View {
                     Text("Set Up Face Unlock")
                         .font(.title2.bold())
                     Text(
-                        "Position your face in the circle, then slowly turn your head so the camera sees it from several angles."
+                        "Position your face in the circle, then move your head slowly in a circle so the camera sees every angle."
                     )
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -72,8 +63,10 @@ struct EnrollmentView: View {
                     .frame(maxWidth: 320)
                 }
             case .scanning:
-                Text("Slowly turn your head")
+                // ไม่มีตัวเลข: วงขีดบอกเองว่ายังขาดทิศไหน (แบบ iPhone)
+                Text(progress.instruction)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             case .finished:
                 Text("Face enrolled")
                     .font(.title2.bold())
@@ -159,16 +152,20 @@ struct CameraPreview: NSViewRepresentable {
 
 /// วงแหวนความคืบหน้าแบบขีด: ขีดที่ถึงแล้วเป็นสีเขียว ที่เหลือเป็นสีเทา
 struct TickProgressRing: View {
-    let progressFraction: Double
+    // ขีดเขียวตามทิศที่หันไปแล้ว ไม่ใช่ไล่ตามลำดับ (ขีด 0 อยู่บนสุด เรียงตามเข็มนาฬิกา)
+    let coveredSectors: Set<Int>
     let tickCount: Int = 60
     let ringRadius: CGFloat = 120
+    let coverage: EnrollmentCoverage = EnrollmentCoverage()
 
     var body: some View {
         ZStack {
             ForEach(0..<tickCount, id: \.self) { tickIndex in
                 let tickFraction: Double = Double(tickIndex) / Double(tickCount)
+                let isCovered: Bool = coveredSectors.contains(
+                    coverage.sector(forTickIndex: tickIndex, tickCount: tickCount))
                 Capsule()
-                    .fill(tickFraction < progressFraction ? Color.green : Color.gray.opacity(0.5))
+                    .fill(isCovered ? Color.green : Color.gray.opacity(0.5))
                     .frame(width: 4, height: 16)
                     // ดันออกจากจุดกลางก่อน แล้วค่อยหมุน → หมุนรอบจุดกลางวง
                     .offset(y: -ringRadius)
@@ -176,6 +173,6 @@ struct TickProgressRing: View {
             }
         }
         .frame(width: ringRadius * 2 + 16, height: ringRadius * 2 + 16)
-        .animation(.easeOut, value: progressFraction)
+        .animation(.easeOut, value: coveredSectors)
     }
 }
