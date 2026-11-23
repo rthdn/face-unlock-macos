@@ -32,6 +32,7 @@ Usually the Mac unlocks in 1–2 seconds without blinking; blinking is the fallb
 - Menu bar app; Settings window (Face / Password / General) in the macOS 26 style
 - **Enrollment like the iPhone:** look straight, then move your head in a circle; the ring fills by direction and tells you which way is still missing
 - Anti-spoofing + blink liveness, tied to the matched face
+- **Learns your face over time**, like Face ID: if a scan almost passes and you then unlock with your password, it remembers how you looked (light, glasses). Only after a password unlock, only when anti-spoofing is confident, at most 10 appearances, and you can reset them in Settings → Face
 - Password stored in the Keychain, **checked against your login password before saving**; if you later change your Mac password, the app detects it once and stops typing the old one (at most one failed login)
 - Start at login, logs in the unified log (`os.Logger`)
 - Unit tests for the decision logic (Swift Testing)
@@ -97,8 +98,9 @@ Then lock the screen (or close the lid), wake it, and look at the camera.
 ## Limitations
 
 - **2D camera.** See the warning above. Liveness was tested against: photos on a phone, photos and videos on an iPad (near and far, bright and dark room). Not tested: other screens, printed photos, masks, twins or relatives.
+- **Learned appearances.** The strangers test (below) was run against the enrolled profile only. A profile that has learned several appearances is a bit easier for a look-alike to approach on average, and that margin was not re-measured for a long-learned profile. Use Reset in Settings → Face if you are unsure.
 - **Anti-spoofing is not robust in general.** Published cross-dataset error rates for this kind of model are around 20–25 %. Another model I tried let iPad photos through. The thresholds here come from a small set of my own videos.
-- **Face match threshold (0.8)** was chosen from the owner at the Mac camera vs. 5,749 strangers from the LFW dataset (highest stranger: 0.729). If unlocking starts failing in different light, re-enroll in that light instead of lowering it.
+- **Face match threshold (0.8)** was chosen from the owner at the Mac camera vs. 5,749 strangers from the LFW dataset (highest stranger: 0.717–0.729, depending on the enrolled profile). If unlocking starts failing in different light, re-enroll in that light instead of lowering it.
 - After a restart (FileVault) macOS always requires the typed password.
 - Locking with Control+Command+Q without sleeping the display may not trigger a scan.
 
