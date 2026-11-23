@@ -36,12 +36,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     var activeSpaceObserver: NSObjectProtocol?
 
+    // เรียนรู้หน้าเพิ่มหลังปลดล็อกด้วยรหัส (ดูกติกาใน AdaptiveLearning)
+    var adaptiveLearning: AdaptiveLearning = AdaptiveLearning()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeMonitor.onLockedWake = { [weak self] in
             guard let self: AppDelegate else { return }
             if !self.isScanning {
                 self.isScanning = true
                 self.resetScanDecision()
+                self.adaptiveLearning.startScan(now: Date())
                 Logger.scan.notice("start scan")
                 do {
                     let loadedFaceProfile: FaceProfile? = try FaceProfileStore.load()
@@ -80,6 +84,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.finishScan()
                 Logger.scan.notice("stop scan")
             }
+            // ปลดล็อกโดยไม่ใช่เพราะหน้าผ่าน (PASS ล้าง candidate ไปแล้ว): ถ้าเพิ่งมีหน้า "เกือบผ่าน"
+            // ก่อนหน้านี้ แปลว่าเจ้าของพิมพ์รหัส/Touch ID เอง → เก็บหน้านั้นเพิ่ม
+            self.learnFromPasswordUnlock()
         }
         cameraCapture.faceAnalyzer.onBlink = { [weak self] in
             Task { @MainActor in
@@ -110,6 +117,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     }
                     let matchScore: Float = enrolledFaceProfile.highestSimilarity(to: faceEmbedding)
                     self.scanDecision.recordMatchScore(matchScore)
+                    self.adaptiveLearning.consider(
+                        embedding: faceEmbedding,
+                        matchScore: matchScore,
+                        matchThreshold: self.scanDecision.matchScoreThreshold,
+                        isAntiSpoofConfidentlyReal: self.scanDecision.isRecentAntiSpoofConfidentlyReal,
+                        now: Date()
+                    )
                     self.evaluateScanResult()
                     return
                 }
@@ -328,11 +342,31 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         resetScanDecision()
     }
 
+    func learnFromPasswordUnlock() {
+        guard let embeddingToLearn: [Float] = adaptiveLearning.embeddingToLearn(atUnlock: Date()) else {
+            return
+        }
+        do {
+            let learnedCount: Int? = try FaceProfileStore.addLearnedEmbedding(
+                embeddingToLearn,
+                maximumCount: adaptiveLearning.maximumLearnedCount
+            )
+            if let learnedCount: Int = learnedCount {
+                Logger.scan.notice("learned a new appearance after a password unlock (\(learnedCount) kept)")
+            }
+        } catch {
+            Logger.scan.error(
+                "learning a new appearance failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func evaluateScanResult() {
         if scanDecision.isPassed {
             // บอกว่าผ่านด่าน liveness ทางไหน (ไว้ดูว่า anti-spoof ทำงานจริงไหม)
             let livenessPath: String = scanDecision.hasBlinkedWhileMatched ? "blink" : "anti-spoof"
             Logger.scan.notice("PASS (\(livenessPath, privacy: .public))")
+            // ผ่านด้วยหน้า: ไม่เรียนรู้จากรอบนี้ (คนอื่นที่หลุดผ่านได้ จะไม่ทำให้โปรไฟล์เอียงตามเขา)
+            adaptiveLearning.discardCandidate()
             finishScan()
             ScreenUnlocker.unlockScreen()
         }

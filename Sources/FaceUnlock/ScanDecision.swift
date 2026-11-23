@@ -55,12 +55,30 @@ struct ScanDecision {
 
     /// anti-spoof ช่วงล่าสุดบอกชัดว่าเป็นของปลอม
     var isRecentAntiSpoofClearlyFake: Bool {
-        guard recentAntiSpoofScores.count >= antiSpoofVetoMinimumFrames else {
+        guard let medianScore: Float = recentAntiSpoofMedian else {
             return false
         }
-        let sortedScores: [Float] = recentAntiSpoofScores.sorted()
-        let medianScore: Float = sortedScores[sortedScores.count / 2]
         return medianScore < antiSpoofVetoMedian
+    }
+
+    // เรียนรู้หน้าเพิ่ม (AdaptiveLearning) ต้องมั่นใจว่าเป็นหน้าจริง: ค่ากลางสูง และต้องมีคะแนนพอ
+    // ไม่มีโมเดล anti-spoof = ไม่มีคะแนน = ไม่เรียนรู้ (ต่างจาก veto ที่ถือว่าไม่รู้ = ไม่ห้าม)
+    // หน้าจริงในแอปได้ค่ากลาง 0.990–1.000, ย้อนแสงแย่สุด (Python) 0.90
+    let antiSpoofLearningMedian: Float = 0.9
+
+    var isRecentAntiSpoofConfidentlyReal: Bool {
+        guard let medianScore: Float = recentAntiSpoofMedian else {
+            return false
+        }
+        return medianScore >= antiSpoofLearningMedian
+    }
+
+    private var recentAntiSpoofMedian: Float? {
+        guard recentAntiSpoofScores.count >= antiSpoofVetoMinimumFrames else {
+            return nil
+        }
+        let sortedScores: [Float] = recentAntiSpoofScores.sorted()
+        return sortedScores[sortedScores.count / 2]
     }
 
     var isPassed: Bool {

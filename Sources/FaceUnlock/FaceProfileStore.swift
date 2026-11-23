@@ -9,15 +9,44 @@ struct FaceProfile: Codable {
     let createdAt: Date
     let embeddings: [[Float]]
 
-    /// ความคล้ายสูงสุดระหว่าง embedding สดกับ embedding ที่ enroll ไว้ทุกตัว
+    /// หน้าที่แอปเรียนรู้เพิ่มเองหลังปลดล็อกด้วยรหัส (แยกจากชุดที่ enroll เอง ลบทิ้งได้โดยไม่ต้อง enroll ใหม่)
+    /// ไฟล์โปรไฟล์เก่าไม่มีคีย์นี้ → อ่านได้เป็นรายการว่าง
+    var learnedEmbeddings: [[Float]] = []
+
+    enum CodingKeys: String, CodingKey {
+        case modelName, createdAt, embeddings, learnedEmbeddings
+    }
+
+    /// ความคล้ายสูงสุดระหว่าง embedding สดกับ embedding ที่ enroll ไว้และที่เรียนรู้เพิ่มทุกตัว
     /// ทุกตัวยาว 1 อยู่แล้ว ผลคูณจุด (dot product) จึงเท่ากับ cosine similarity
     /// คืน -1 ถ้าโปรไฟล์ไม่มี embedding เลย
     func highestSimilarity(to faceEmbedding: [Float]) -> Float {
-        let similarities: [Float] = embeddings.map { enrolledEmbedding in
+        let similarities: [Float] = (embeddings + learnedEmbeddings).map { enrolledEmbedding in
             zip(enrolledEmbedding, faceEmbedding)
                 .reduce(0) { partialSum, valuePair in partialSum + valuePair.0 * valuePair.1 }
         }
         return similarities.max() ?? -1
+    }
+}
+
+extension FaceProfile {
+    // ไว้ใน extension เพื่อให้ยังมี memberwise init (modelName:createdAt:embeddings:)
+    init(from decoder: Decoder) throws {
+        let container: KeyedDecodingContainer<CodingKeys> = try decoder.container(keyedBy: CodingKeys.self)
+        modelName = try container.decode(String.self, forKey: .modelName)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        embeddings = try container.decode([[Float]].self, forKey: .embeddings)
+        learnedEmbeddings = try container.decodeIfPresent([[Float]].self, forKey: .learnedEmbeddings) ?? []
+    }
+
+    /// เพิ่มหน้าที่เรียนรู้ ถ้าเกิน `maximumCount` ตัดตัวเก่าสุดทิ้ง (ชุดที่ enroll เองไม่ถูกแตะ)
+    func addingLearnedEmbedding(_ learnedEmbedding: [Float], maximumCount: Int) -> FaceProfile {
+        var updatedProfile: FaceProfile = self
+        updatedProfile.learnedEmbeddings.append(learnedEmbedding)
+        if updatedProfile.learnedEmbeddings.count > maximumCount {
+            updatedProfile.learnedEmbeddings.removeFirst(updatedProfile.learnedEmbeddings.count - maximumCount)
+        }
+        return updatedProfile
     }
 }
 
@@ -55,6 +84,30 @@ enum FaceProfileStore {
             [.posixPermissions: 0o700],
             ofItemAtPath: appFolderURL.path(percentEncoded: false)
         )
+    }
+
+    /// เก็บหน้าที่เรียนรู้เพิ่มลงโปรไฟล์ที่มีอยู่ (ไม่มีโปรไฟล์ = ไม่ทำอะไร) คืนจำนวนที่เรียนรู้ไว้ตอนนี้
+    @discardableResult
+    static func addLearnedEmbedding(_ learnedEmbedding: [Float], maximumCount: Int) throws -> Int? {
+        guard let profile: FaceProfile = try load() else {
+            return nil
+        }
+        let updatedProfile: FaceProfile = profile.addingLearnedEmbedding(
+            learnedEmbedding, maximumCount: maximumCount)
+        try save(updatedProfile)
+        return updatedProfile.learnedEmbeddings.count
+    }
+
+    static func learnedEmbeddingCount() -> Int {
+        return ((try? load()) ?? nil)?.learnedEmbeddings.count ?? 0
+    }
+
+    static func clearLearnedEmbeddings() throws {
+        guard var profile: FaceProfile = try load() else {
+            return
+        }
+        profile.learnedEmbeddings = []
+        try save(profile)
     }
 
     static func load() throws -> FaceProfile? {

@@ -156,6 +156,38 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
+/// หน้าที่แอปเรียนรู้เพิ่มเองหลังปลดล็อกด้วยรหัส: บอกจำนวน และลบทิ้งได้ (ชุดที่ enroll ไว้ไม่ถูกแตะ)
+struct LearnedAppearancesSection: View {
+    @State private var learnedCount: Int = FaceProfileStore.learnedEmbeddingCount()
+
+    var body: some View {
+        Section {
+            HStack {
+                Text(learnedCount == 0 ? "No learned appearances" : "\(learnedCount) learned appearances")
+                Spacer()
+                Button("Reset") {
+                    do {
+                        try FaceProfileStore.clearLearnedEmbeddings()
+                    } catch {
+                        Logger.app.error(
+                            "reset learned appearances failed: \(error.localizedDescription, privacy: .public)")
+                    }
+                    learnedCount = FaceProfileStore.learnedEmbeddingCount()
+                }
+                .disabled(learnedCount == 0)
+            }
+        } footer: {
+            Text(
+                "If your face is almost recognized and you then unlock with your password, Face Unlock remembers how you looked "
+                    + "(light, glasses) so it works next time. Enrolling again also resets this."
+            )
+        }
+        .onAppear {
+            learnedCount = FaceProfileStore.learnedEmbeddingCount()
+        }
+    }
+}
+
 struct SettingsView: View {
     // ของจาก AppDelegate สำหรับหน้า Face (EnrollmentView)
     let enrollmentProgress: EnrollmentProgress
@@ -196,6 +228,8 @@ struct SettingsView: View {
                             // แถวใน Form ชิดซ้ายเป็นค่าเริ่มต้น: ขยายเต็มความกว้างให้เนื้อหาอยู่กลางการ์ด
                             .frame(maxWidth: .infinity)
                         }
+
+                        LearnedAppearancesSection()
                     }
                     .formStyle(.grouped)
                     // เปลี่ยนไปหน้าอื่นระหว่างสแกน → หยุดกล้อง ไม่ save

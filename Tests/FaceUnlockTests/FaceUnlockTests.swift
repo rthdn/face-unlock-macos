@@ -389,3 +389,135 @@ func enrollmentInstructionGenericWhenSpread() {
     // ซ้ายกับขวาตรงข้ามกัน: ไม่มีทิศเดียวให้บอก
     #expect(coverageMissing([0, 6]).instruction == EnrollmentCoverage.circleInstruction)
 }
+
+// MARK: - หน้าที่เรียนรู้เพิ่ม (FaceProfile + AdaptiveLearning)
+
+@Test("learned embeddings take part in the match like the enrolled ones")
+func faceProfileMatchesLearnedEmbeddings() {
+    var profile: FaceProfile = FaceProfile(modelName: "test", createdAt: Date(), embeddings: [[1, 0]])
+    profile.learnedEmbeddings = [[0, 1]]
+    #expect(profile.highestSimilarity(to: [0, 1]) == 1)
+    #expect(profile.highestSimilarity(to: [1, 0]) == 1)
+}
+
+@Test("a profile saved before learning existed still decodes, with nothing learned")
+func faceProfileDecodesOldFile() throws {
+    let oldProfileJSON: String = """
+        {"modelName":"test","createdAt":0,"embeddings":[[1,0]]}
+        """
+    let decodedProfile: FaceProfile = try JSONDecoder().decode(
+        FaceProfile.self, from: Data(oldProfileJSON.utf8))
+    #expect(decodedProfile.embeddings.count == 1)
+    #expect(decodedProfile.learnedEmbeddings.isEmpty)
+}
+
+@Test("learned embeddings survive an encode and decode round trip")
+func faceProfileLearnedRoundTrip() throws {
+    var profile: FaceProfile = FaceProfile(modelName: "test", createdAt: Date(), embeddings: [[1, 0]])
+    profile.learnedEmbeddings = [[0, 1]]
+    let decodedProfile: FaceProfile = try JSONDecoder().decode(
+        FaceProfile.self, from: try JSONEncoder().encode(profile))
+    #expect(decodedProfile.learnedEmbeddings == [[0, 1]])
+}
+
+@Test("the oldest learned embedding is dropped beyond the maximum, enrolled ones are untouched")
+func faceProfileTrimsLearnedEmbeddings() {
+    var profile: FaceProfile = FaceProfile(modelName: "test", createdAt: Date(), embeddings: [[1, 0]])
+    for index in 1...5 {
+        profile = profile.addingLearnedEmbedding([Float(index), 0], maximumCount: 3)
+    }
+    #expect(profile.learnedEmbeddings == [[3, 0], [4, 0], [5, 0]])
+    #expect(profile.embeddings == [[1, 0]])
+}
+
+/// สแกนเริ่มที่ `scanStart` แล้วเจอหน้าเกือบผ่าน 1 ตัวที่ +1 วินาที
+func learningWithNearMiss(matchScore: Float = 0.78, isReal: Bool = true) -> (AdaptiveLearning, Date) {
+    var learning: AdaptiveLearning = AdaptiveLearning()
+    let scanStart: Date = Date(timeIntervalSince1970: 1_000)
+    learning.startScan(now: scanStart)
+    learning.consider(
+        embedding: [1, 2],
+        matchScore: matchScore,
+        matchThreshold: 0.8,
+        isAntiSpoofConfidentlyReal: isReal,
+        now: scanStart.addingTimeInterval(1)
+    )
+    return (learning, scanStart)
+}
+
+@Test("a near miss followed by a password unlock is learned once")
+func adaptiveLearningLearnsNearMiss() {
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss()
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(8)) == [1, 2])
+    // ครั้งเดียว: ปลดล็อกครั้งถัดไปไม่เรียนรู้ซ้ำ
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(9)) == nil)
+}
+
+@Test("scores that could be a stranger are not learned")
+func adaptiveLearningRejectsLowScore() {
+    // 0.72 สูงกว่าคนแปลกหน้าสูงสุดที่วัดได้ (0.717) นิดเดียวแต่ต่ำกว่าเกณฑ์เรียนรู้ 0.75
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss(matchScore: 0.72)
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(8)) == nil)
+}
+
+@Test("a face that already matches is not a near miss")
+func adaptiveLearningIgnoresMatchedFace() {
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss(matchScore: 0.85)
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(8)) == nil)
+}
+
+@Test("a face that anti-spoofing is not sure about is not learned")
+func adaptiveLearningNeedsRealFace() {
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss(isReal: false)
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(8)) == nil)
+}
+
+@Test("an unlock right after the scan started is the grace period, not a typed password")
+func adaptiveLearningIgnoresQuickAutoUnlock() {
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss()
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(1.2)) == nil)
+}
+
+@Test("a candidate expires if the unlock comes much later")
+func adaptiveLearningCandidateExpires() {
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss()
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(1 + 61)) == nil)
+}
+
+@Test("passing by face never learns from that scan")
+func adaptiveLearningDiscardedOnPass() {
+    var (learning, scanStart): (AdaptiveLearning, Date) = learningWithNearMiss()
+    learning.discardCandidate()
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(8)) == nil)
+}
+
+@Test("only the closest near miss of a scan is kept")
+func adaptiveLearningKeepsBestCandidate() {
+    var learning: AdaptiveLearning = AdaptiveLearning()
+    let scanStart: Date = Date(timeIntervalSince1970: 1_000)
+    learning.startScan(now: scanStart)
+    for (embedding, score) in [([1, 0] as [Float], Float(0.76)), ([2, 0], 0.79), ([3, 0], 0.77)] {
+        learning.consider(
+            embedding: embedding, matchScore: score, matchThreshold: 0.8,
+            isAntiSpoofConfidentlyReal: true, now: scanStart.addingTimeInterval(2))
+    }
+    #expect(learning.embeddingToLearn(atUnlock: scanStart.addingTimeInterval(8)) == [2, 0])
+}
+
+@Test("learning needs enough high anti-spoof scores, not just a few good frames")
+func scanDecisionConfidentlyRealNeedsEnoughFrames() {
+    var scanDecision: ScanDecision = ScanDecision()
+    #expect(!scanDecision.isRecentAntiSpoofConfidentlyReal)
+    for _ in 1..<scanDecision.antiSpoofVetoMinimumFrames {
+        scanDecision.recordAntiSpoofScore(0.99)
+    }
+    #expect(!scanDecision.isRecentAntiSpoofConfidentlyReal)
+    scanDecision.recordAntiSpoofScore(0.99)
+    #expect(scanDecision.isRecentAntiSpoofConfidentlyReal)
+    // ค่ากลางต่ำ (แบบ iPad ที่ได้ 0.19) ไม่ผ่าน
+    var screenDecision: ScanDecision = ScanDecision()
+    for _ in 1...screenDecision.antiSpoofVetoWindowSize {
+        screenDecision.recordAntiSpoofScore(0.19)
+    }
+    #expect(!screenDecision.isRecentAntiSpoofConfidentlyReal)
+}
